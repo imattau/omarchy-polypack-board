@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -246,4 +246,20 @@ test("copy state is per message, and archive confirms by button", () => {
   assert.notEqual(L.entryKey({ createdAt: 1, kind: "reply", who: "a" }), L.entryKey({ createdAt: 1, kind: "reply", who: "b" }));
   assert.match(L.confirmPrompt({ type: "archive" }), /^Click Confirm/);
   assert.match(L.confirmPrompt({ type: "archive", name: "done" }), /^Press Enter/);
+});
+
+test("lifting the launch limit asks first", () => {
+  assert.match(L.confirmText("launch_limit", "off"), /NO cap/);
+  assert.equal(L.confirmText("launch_limit", "on"), "");
+});
+
+test("/all asks every agent and shows who is outstanding", () => {
+  for (const input of ["/all what next?", "what next? /all"])
+    assert.deepEqual(L.parseInput(input, false, ["claude"]), { type: "all", text: "what next?" });
+  assert.equal(L.parseInput("/all", false, []).type, "error");
+  assert.deepEqual(L.commandArgv("b", "p", { type: "all", text: "-x" }, "").slice(-4), ["new", "--all", "--", "-x"]);
+  const parent = { id: "p", metadata: { status: "blocked", ask_all: true, children: ["a", "b", "s"], summary: "s" } };
+  const kids = [{ id: "a", metadata: { status: "done", agent: "claude" } }, { id: "b", metadata: { status: "open", agent: "agy" } }];
+  assert.equal(L.askProgress(parent, kids), "1/2 answered · waiting: agy");
+  assert.ok(!L.allowedInArchive("all"));
 });

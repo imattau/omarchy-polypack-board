@@ -8,7 +8,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 - Right: the selected task's whole thread (task, steers, acknowledgements, results), refreshed every 3 seconds.
 - Copying: click the small copy icon at the end of any message, or select part of it with the mouse and press `Ctrl+C`
   (`Esc` returns to the prompt).
-- Bottom: a prompt. Plain text **steers the selected task**. Slash commands do the rest.
+- Bottom: a prompt. Plain text **steers the selected task** (a finished or blocked one is reopened for it). Slash commands do the rest.
 
 | Input | Effect |
 |---|---|
@@ -16,6 +16,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `hello /claude` or `/claude hello` | create a task for that agent; `/` suggests agents and commands (and agents after `/add`, `/remove`, `/ignore`); Tab or Enter completes |
 | `/new <description>` | create a task (signed, so the dispatcher may launch it) |
 | `/new` | open a blank task and select it; your first message describes it and starts it, later ones steer it (needs polypack-mcp 0.1.41 or later) |
+| `/all <question>` | ask every enabled agent: one task each, then one that summarises the answers on the question's thread; its row shows who has still to answer. Each counts against the launch limits. Needs polypack-mcp 0.1.45 or later |
 | `/approve` | approve an agent-proposed task |
 | `/pause` `/resume` | pause or reopen the selected task |
 | `/cancel` | cancel it (asks you to press Enter again) |
@@ -36,6 +37,8 @@ Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so
 The text field has focus as soon as the board opens. **Settings** (button, `Ctrl+,` or `/settings`) covers the kill
 switch, how agents are chosen, launch limits, semantic search, the daily librarian, and adding or removing the agents
 the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later.
+The **Hourly launch limit** can be turned off there (asks to confirm; **Agents at once** still applies). Needs
+polypack-mcp 0.1.45 or later.
 
 With **Split new tasks** on (settings), a `/new` task gets a numbered plan in its thread; read it and `/approve` to have
 agents take the steps in turn.

@@ -95,6 +95,11 @@ function entryKey(entry) {
 function parseInput(input, hasSelection, agentNames) {
     var text = String(input).trim();
     if (!text) return { type: "none" };
+    var everyone = /^\/all(?:\s+([\s\S]*))?$/i.exec(text) || /^(?!\/)([\s\S]*?)\s+\/all$/i.exec(text);
+    if (everyone) {
+        var question = (everyone[1] || "").trim();
+        return question ? { type: "all", text: question } : { type: "error", message: "Usage: /all <question>" };
+    }
     var asked = mention(text, agentNames || []);
     if (asked) return asked;
     if (text.charAt(0) !== "/") {
@@ -165,6 +170,7 @@ function commandArgv(bin, project, cmd, taskId) {
     case "control": return argv(bin, project, [cmd.action, taskId]);
     case "archive": return argv(bin, project, cmd.name === "done" ? ["archive", "--older-than", "0"] : ["archive", taskId]);
     case "restore": return argv(bin, project, ["restore", taskId]);
+    case "all": return argv(bin, project, ["new", "--all", "--", cmd.text]);
     case "approve": return argv(bin, project, ["approve", taskId].concat(cmd.plan ? ["--plan", cmd.plan] : []));
     case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
     case "kill": return argv(bin, project, ["kill"]);
@@ -205,6 +211,22 @@ function activityLine(task, activity, expanded, tick) {
     // Long paths keep their last two parts, where the file name is.
     step = step.replace(/\/(?:[^\/\s]+\/)+([^\/\s]+\/[^\/\s]+)/g, "…/$1");
     return hint + "Thinking" + [".  ", ".. ", "..."][tick % 3] + (step ? "  " + step : "");
+}
+
+// Who has still to answer a question asked of every agent; "" for other tasks.
+function askProgress(task, tasks) {
+    var meta = task.metadata;
+    if (!meta.ask_all || !Array.isArray(meta.children)) return "";
+    if (meta.status === "done" || meta.status === "cancelled") return "";
+    var answers = meta.children.filter(function (id) { return id !== meta.summary; });
+    var waiting = [], answered = 0;
+    tasks.forEach(function (t) {
+        if (answers.indexOf(t.id) < 0) return;
+        var status = t.metadata.status;
+        if (status === "done") answered++;
+        else if (status !== "cancelled") waiting.push(t.metadata.agent + (status === "blocked" ? " (blocked)" : ""));
+    });
+    return answered + "/" + answers.length + " answered" + (waiting.length ? " · waiting: " + waiting.join(", ") : " · summarising");
 }
 
 function parseJson(text, fallback) {
@@ -271,6 +293,7 @@ function confirmText(key, value, agent) {
     if (key === "remove") return "Stop launching " + agent.name + ".";
     if (key === "semantic" && value === "on") return "Downloads a local model (about 2 GB) and restarts polypack.";
     if (key === "semantic") return "Turn semantic search off and restart polypack.";
+    if (key === "launch_limit" && value === "off") return "NO cap on agent runs per hour: they can use up your quota quickly.";
     if (key === "librarian" && value === "on") return "A daily librarian task will run WITHOUT waiting for your approval.";
     if (key === "kill" && value === "on") return "Stop ALL agents and launching.";
     return "";
@@ -295,7 +318,7 @@ function listedAgents(agents) {
 }
 
 // ---- speaking to one agent ----
-var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
+var COMMANDS = ["new", "all", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
 
 // Agents that can be spoken to: the ones the dispatcher may launch.
 function mentionable(agents) {
@@ -349,7 +372,7 @@ function completions(input, names, agents) {
         if (!m) return [];
         var atStart = input.slice(0, m.index + m[1].length).trim() === "";
         typed = m[2].toLowerCase();
-        pool = atStart ? names.concat(COMMANDS) : names;
+        pool = atStart ? names.concat(COMMANDS) : names.concat(["all"]);
     }
     var found = pool.filter(function (n) { return n.indexOf(typed) === 0; });
     return found.length === 1 && found[0] === typed ? [] : found;

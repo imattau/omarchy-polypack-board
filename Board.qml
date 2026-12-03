@@ -251,7 +251,7 @@ Item {
             command.plan = Logic.shownPlan(thread);
         var argv = Logic.commandArgv(bin, project, command, selectedId);
         if (!argv || actionProc.running) return;
-        actionProc.blank = command.type === "new" && !command.text;
+        actionProc.select = command.type === "all" || (command.type === "new" && !command.text);
         actionProc.command = argv;
         actionProc.running = true;
         input = "";
@@ -366,14 +366,15 @@ Item {
     }
     Process {
         id: actionProc
-        property bool blank: false
+        property bool select: false  // go to the task this makes
         stdout: StdioCollector { id: actionOut; waitForEnd: true }
         stderr: StdioCollector { id: actionErr; waitForEnd: true }
         onExited: function (exitCode) {
             if (exitCode === 0) {
-                var made = actionProc.blank ? Logic.parseJson(actionOut.text, null) : null;
+                var made = actionProc.select ? Logic.parseJson(actionOut.text, null) : null;
                 if (made && made.id) root.wanted = made.id;
-                root.setMessage(made ? "Blank task: your first message describes it and starts it" : "Sent", false);
+                root.setMessage(!made ? "Sent" : made.metadata.draft ? "Blank task: your first message describes it and starts it"
+                                : "Asked every agent; a summary follows the answers", false);
                 projectsProc.running = true;
                 agentsProc.running = true;
                 root.refresh();
@@ -571,7 +572,7 @@ Item {
                             Label {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: (Logic.isDraft(modelData) ? "blank" : status)
+                                text: (Logic.askProgress(modelData, root.tasks) || (Logic.isDraft(modelData) ? "blank" : status))
                                       + (Logic.taskOwner(modelData) !== "" ? " · " + Logic.taskOwner(modelData) : "")
                                       + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? " · " + Logic.leaseLeft(root.nowSec, modelData) : "")
                                       + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"

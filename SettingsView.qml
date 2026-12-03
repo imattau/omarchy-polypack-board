@@ -13,6 +13,8 @@ FocusScope {
     readonly property bool librarianOn: dispatcher ? dispatcher.librarian_hours > 0 : false
 
     function takeFocus() { view.forceActiveFocus(); killButton.forceActiveFocus(); }
+    // Absent from an older polypack-mcp, whose limit is always on.
+    readonly property bool hourlyLimit: !dispatcher || dispatcher.launch_limit !== false
     function pending(id) { return board && board.pendingChange === id; }
 
     Keys.onPressed: function (event) {
@@ -76,6 +78,8 @@ FocusScope {
                     delegate: SettingRow {
                         id: limit
                         required property var modelData
+                        // The hourly number means nothing while the limit is off.
+                        visible: modelData.key !== "max_launches_per_hour" || view.hourlyLimit
                         readonly property int value: view.dispatcher ? view.dispatcher[modelData.key] : 0
                         title: modelData.title
                         SettingButton {
@@ -90,6 +94,17 @@ FocusScope {
                             onClicked: view.board.change(limit.modelData.key, limit.modelData.key,
                                 Logic.step(limit.value, 1, limit.modelData.low, limit.modelData.high))
                         }
+                    }
+                }
+
+                SettingRow {
+                    title: "Hourly launch limit: " + (view.hourlyLimit ? "on" : "off")
+                    detail: view.hourlyLimit ? "Caps how many agent runs start each hour."
+                                             : "No hourly cap. Agents at once still applies."
+                    urgent: !view.hourlyLimit
+                    SettingButton {
+                        text: view.pending("launch_limit") ? "Confirm" : view.hourlyLimit ? "Turn off" : "Turn on"
+                        onClicked: view.board.change("launch_limit", "launch_limit", view.hourlyLimit ? "off" : "on")
                     }
                 }
 
