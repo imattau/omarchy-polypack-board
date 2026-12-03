@@ -1,6 +1,5 @@
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
@@ -19,6 +18,7 @@ Item {
     property var manifest: null
 
     property bool opened: false
+    onOpenedChanged: panel.visible = opened
 
     readonly property string bin: Quickshell.env("POLYPACK_BOARD_BIN") || "polypack-board"
     property string project: Quickshell.env("POLYPACK_BOARD_PROJECT") || "default"
@@ -310,33 +310,24 @@ Item {
     }
 
     // ---- view ----
-    OverlayWindow {
+    // An ordinary window, so the compositor can move, tile or float it and send it to any workspace.
+    FloatingWindow {
         id: panel
-        shown: root.opened
-        WlrLayershell.namespace: "polypack-board"
+        title: "Polypack Board"
+        visible: false
+        color: Commons.Color.menu.background
+        implicitWidth: Style.space(960)
+        implicitHeight: Style.space(620)
+        minimumSize: Qt.size(Style.space(640), Style.space(420))
         // The window maps a moment after open(); focus again once it can take it.
-        onContentRevealedChanged: if (contentRevealed) root.focusPrompt()
-
-        Rectangle {
-            anchors.fill: parent
-            color: Commons.Color.menu.scrim
-            MouseArea {
-                anchors.fill: parent
-                onClicked: root.dismiss()
-            }
-        }
+        onBackingWindowVisibleChanged: if (backingWindowVisible) root.focusPrompt()
+        // Closed from the compositor (such as Super+W): tell the shell, so the shortcut opens it again.
+        onVisibleChanged: if (!visible && root.opened) root.dismiss()
 
         Rectangle {
             id: card
-            anchors.centerIn: parent
-            width: Math.min(Style.space(960), panel.width - Style.gapsOut * 2)
-            height: Math.min(Style.space(620), panel.height - Style.gapsOut * 2)
-            radius: Style.cornerRadius
+            anchors.fill: parent
             color: Commons.Color.menu.background
-            border.color: Commons.Color.menu.border
-            border.width: Math.max(1, Style.space(2))
-
-            MouseArea { anchors.fill: parent }  // clicks inside the card must not dismiss
 
             // Header
             Item {

@@ -12,7 +12,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `use exponential backoff` | signed human steer on the selected task |
 | `hello /claude` or `/claude hello` | create a task for that agent; `/` suggests agents and commands (and agents after `/add`, `/remove`, `/ignore`); Tab or Enter completes |
 | `/new <description>` | create a task (signed, so the dispatcher may launch it) |
-| `/new` | open a blank task and select it; your first message describes it and starts it, later ones steer it (needs polypack-mcp 0.1.41) |
+| `/new` | open a blank task and select it; your first message describes it and starts it, later ones steer it (needs polypack-mcp 0.1.41 or later) |
 | `/approve` | approve an agent-proposed task |
 | `/pause` `/resume` | pause or reopen the selected task |
 | `/cancel` | cancel it (asks you to press Enter again) |
@@ -35,6 +35,10 @@ With **Split new tasks** on (settings), a `/new` task gets a numbered plan in it
 agents take the steps in turn.
 
 Keys: Up/Down select, Tab / Shift+Tab switch project, Enter send, Esc clears the input and then closes.
+
+The board is an ordinary window titled **Polypack Board**: move it to another workspace, tile or float it as you
+would any other. It stays open while you work elsewhere. The shortcut that toggles it closes it from any workspace,
+so press it twice to bring it to the current one.
 Steers from anyone but you are shown as `UNVERIFIED` and are never acted on by the dispatcher.
 
 ## Requirements
