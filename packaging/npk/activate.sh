@@ -18,5 +18,12 @@ rm -rf -- "$target"
 mv -- "$stage" "$target"
 trap - EXIT
 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
-omarchy plugin enable "$id"
+# The rescan finishes after the call returns, so retry until the shell knows the plugin.
+for attempt in $(seq 1 20); do
+  if out="$(omarchy plugin enable "$id" 2>&1)"; then
+    break
+  fi
+  [[ $attempt -lt 20 ]] || { echo "$out" >&2; exit 1; }
+  sleep 0.5
+done
 echo "Activated $id."
