@@ -36,6 +36,10 @@ Item {
     property var settings: null
     property string settingsError: ""
     property var pendingChange: null
+    readonly property var agentNames: Logic.mentionable(agents)
+    readonly property var suggestions: Logic.completions(input, agentNames)
+    property int suggestion: 0
+    onInputChanged: suggestion = 0
     property string message: ""
     property bool messageIsError: false
     property var pendingCommand: null
@@ -192,11 +196,16 @@ Item {
         input = "";
         setMessage("Sending...", false);
     }
+    function accept(index) {
+        if (index < 0 || index >= suggestions.length) return;
+        prompt.text = Logic.complete(prompt.text, suggestions[index]);
+        prompt.cursorPosition = prompt.text.length;
+    }
     function submit() {
         // Re-pressing Enter on a pending confirmation re-parses the same text.
         var text = input !== "" ? input : (pendingCommand ? "/" + (pendingCommand.action || pendingCommand.type)
             + (pendingCommand.name ? " " + pendingCommand.name : "") : "");
-        run(Logic.parseInput(text, selectedTask !== null));
+        run(Logic.parseInput(text, selectedTask !== null, agentNames));
     }
 
     Process {
@@ -563,6 +572,24 @@ Item {
                     font.pixelSize: Style.font.caption
                 }
 
+                Flow {
+                    width: parent.width
+                    visible: !root.showSettings && root.suggestions.length > 0
+                    spacing: Style.spacing.md
+                    Repeater {
+                        model: root.suggestions
+                        delegate: Button {
+                            required property var modelData
+                            required property int index
+                            text: "/" + modelData
+                            selected: index === root.suggestion
+                            bordered: true
+                            foreground: Commons.Color.menu.text
+                            fontSize: Style.font.bodySmall
+                            onClicked: { root.accept(index); root.focusPrompt(); }
+                        }
+                    }
+                }
                 TextField {
                     id: prompt
                     visible: !root.showSettings
@@ -589,6 +616,11 @@ Item {
                             if (!pasteProc.running) pasteProc.running = true;
                         } else if (ctrl && (event.key === Qt.Key_U || event.key === Qt.Key_W)) {
                             root.input = Logic.editInput(root.input, event.key === Qt.Key_U ? "u" : "w", "", true);
+                        } else if (root.suggestions.length && event.key === Qt.Key_Tab) {
+                            root.accept(root.suggestion);
+                        } else if (root.suggestions.length && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+                            var count = root.suggestions.length;
+                            root.suggestion = (root.suggestion + (event.key === Qt.Key_Down ? 1 : count - 1)) % count;
                         } else if (event.key === Qt.Key_Tab) {
                             root.switchProject(Logic.nextProject(root.projects, root.project, 1));
                         } else if (event.key === Qt.Key_Backtab) {
@@ -611,7 +643,8 @@ Item {
                     elide: Text.ElideRight
                     text: root.message !== "" ? root.message
                           : root.showSettings ? "Tab move   Space/Enter press   Esc back"
-                          : "Up/Down select   Tab project   Enter send   Ctrl+, settings   Esc clear/close"
+                          : root.suggestions.length ? "Tab complete   Up/Down choose   Enter send"
+                          : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+, settings   Esc clear/close"
                     color: root.messageIsError ? Commons.Color.urgent : Commons.Color.menu.text
                     opacity: root.message !== "" ? 1.0 : 0.5
                     font.family: Style.font.menuFamily

@@ -10,6 +10,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | Input | Effect |
 |---|---|
 | `use exponential backoff` | signed human steer on the selected task |
+| `hello /claude` or `/claude hello` | create a task for that agent; `/` suggests names, Tab completes |
 | `/new <description>` | create a task (signed, so the dispatcher may launch it) |
 | `/approve` | approve an agent-proposed task |
 | `/pause` `/resume` | pause or reopen the selected task |

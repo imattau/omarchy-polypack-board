@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -128,4 +128,28 @@ test("pasting goes in at the cursor and stays one line", () => {
 
 test("settings list only agents Omarchy reports", () => {
   assert.deepEqual(L.listedAgents([{ name: "a", listed: true }, { name: "b", listed: false }]).map(a => a.name), ["a"]);
+});
+
+test("a message naming an enabled agent becomes a task for it", () => {
+  const names = L.mentionable([{ name: "claude", enabled: true }, { name: "amp", enabled: false }]);
+  assert.deepEqual(names, ["claude"]);
+  const ask = { type: "ask", agent: "claude", text: "hello" };
+  for (const input of ["hello /claude", "/claude hello", "/Claude hello", "/new hello /claude"])
+    assert.deepEqual(L.parseInput(input, true, names), ask, input);
+  assert.deepEqual(L.commandArgv("b", "p", { ...ask, text: "-x" }, "").slice(-5), ["new", "--agent", "claude", "--", "-x"]);
+  assert.equal(L.parseInput("/claude", true, names).type, "error");
+  assert.equal(L.parseInput("look in /tmp", true, names).type, "steer");
+  assert.equal(L.parseInput("hello /amp", true, names).type, "steer");
+  assert.equal(L.parseInput("/add /claude", true, names).type, "error");
+});
+
+test("autocomplete offers agents, and commands only at the start", () => {
+  const names = ["claude", "codex"];
+  assert.deepEqual(L.completions("hello /c", names), ["claude", "codex"]);
+  assert.deepEqual(L.completions("/c", names), ["claude", "codex", "cancel"]);
+  assert.deepEqual(L.completions("hello /claude", names), []);
+  assert.deepEqual(L.completions("see http://x", names), []);
+  assert.deepEqual(L.completions("plain", names), []);
+  assert.equal(L.complete("hello /cl", "claude"), "hello /claude");
+  assert.equal(L.complete("/co", "codex"), "/codex ");
 });

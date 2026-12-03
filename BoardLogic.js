@@ -57,9 +57,11 @@ function threadEntry(item) {
 
 // Turn what the user typed into a command description.
 // Plain text steers the selected task. Slash commands do everything else.
-function parseInput(input, hasSelection) {
+function parseInput(input, hasSelection, agentNames) {
     var text = String(input).trim();
     if (!text) return { type: "none" };
+    var asked = mention(text, agentNames || []);
+    if (asked) return asked;
     if (text.charAt(0) !== "/") {
         if (!hasSelection) return { type: "error", message: "Select a task first (Up/Down), or use /new <text>" };
         return { type: "steer", text: text };
@@ -105,6 +107,7 @@ function commandArgv(bin, project, cmd, taskId) {
     switch (cmd.type) {
     case "steer": return argv(bin, project, ["steer", taskId, cmd.text]);
     case "new": return argv(bin, project, ["new", cmd.text]);
+    case "ask": return argv(bin, project, ["new", "--agent", cmd.agent, "--", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
     case "approve": return argv(bin, project, ["approve", taskId]);
     case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
@@ -216,4 +219,47 @@ function insertPaste(current, start, end, clip) {
 // Only what Omarchy itself reports as added (polypack-board marks it "listed").
 function listedAgents(agents) {
     return agents.filter(function (a) { return a.listed === true; });
+}
+
+// ---- speaking to one agent ----
+var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
+
+// Agents that can be spoken to: the ones the dispatcher may launch.
+function mentionable(agents) {
+    return agents.filter(function (a) { return a.enabled; }).map(function (a) { return a.name; });
+}
+
+// "/claude hello" or "hello /claude": a new task for that agent. Null if no enabled agent is named.
+function mention(text, names) {
+    var first = /^\/([\w.-]+)(?:\s+([\s\S]*))?$/.exec(text);
+    var last = /^([\s\S]*?)\s+\/([\w.-]+)$/.exec(text);
+    var name, body;
+    if (first && names.indexOf(first[1].toLowerCase()) >= 0) {
+        name = first[1].toLowerCase();
+        body = (first[2] || "").trim();
+    } else if (last && names.indexOf(last[2].toLowerCase()) >= 0) {
+        name = last[2].toLowerCase();
+        body = last[1].trim().replace(/^\/new\s+/, "");
+        if (body.charAt(0) === "/") return null;  // an argument of another command, such as /add
+    } else {
+        return null;
+    }
+    return body ? { type: "ask", agent: name, text: body }
+                : { type: "error", message: "Usage: /" + name + " <message>" };
+}
+
+// Suggestions for a "/word" being typed at the end of the input.
+function completions(input, names) {
+    var m = /(^|\s)\/([\w.-]*)$/.exec(input);
+    if (!m) return [];
+    var atStart = input.slice(0, m.index + m[1].length).trim() === "";
+    var typed = m[2].toLowerCase();
+    var pool = atStart ? names.concat(COMMANDS) : names;
+    var found = pool.filter(function (n) { return n.indexOf(typed) === 0; });
+    return found.length === 1 && found[0] === typed ? [] : found;
+}
+
+function complete(input, choice) {
+    var done = input.replace(/\/[\w.-]*$/, "/" + choice);
+    return done.trim() === "/" + choice ? done + " " : done;
 }
