@@ -39,6 +39,7 @@ switch, how agents are chosen, launch limits, semantic search, the daily librari
 the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later.
 The **Hourly launch limit** can be turned off there (asks to confirm; **Agents at once** still applies). Needs
 polypack-mcp 0.1.45 or later.
+**Brief agents** turns the launch briefing off and on (polypack-mcp 0.1.49 or later).
 
 The answers to `/all`, and the steps of a split task, are listed indented under the task they belong to. Click that task (or press `Ctrl+E`) to hide or
 show them.

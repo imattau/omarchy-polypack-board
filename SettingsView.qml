@@ -109,6 +109,16 @@ FocusScope {
                 }
 
                 SettingRow {
+                    // Absent from an older polypack-mcp, which has no briefings to turn off.
+                    visible: !!view.dispatcher && view.dispatcher.briefing !== undefined
+                    title: "Brief agents: " + (view.dispatcher && view.dispatcher.briefing ? "on" : "off")
+                    detail: "Puts the task thread and related saved records in each launch."
+                    SettingButton {
+                        text: view.dispatcher && view.dispatcher.briefing ? "Turn off" : "Turn on"
+                        onClicked: view.board.change("briefing", "briefing", view.dispatcher.briefing ? "off" : "on")
+                    }
+                }
+                SettingRow {
                     title: "Split new tasks: " + (view.dispatcher && view.dispatcher.planning ? "on" : "off")
                     detail: "One agent lists the steps, you approve once, agents take them in turn."
                     SettingButton {
