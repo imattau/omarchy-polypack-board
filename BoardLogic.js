@@ -248,18 +248,49 @@ function mention(text, names) {
                 : { type: "error", message: "Usage: /" + name + " <message>" };
 }
 
-// Suggestions for a "/word" being typed at the end of the input.
-function completions(input, names) {
-    var m = /(^|\s)\/([\w.-]*)$/.exec(input);
-    if (!m) return [];
-    var atStart = input.slice(0, m.index + m[1].length).trim() === "";
-    var typed = m[2].toLowerCase();
-    var pool = atStart ? names.concat(COMMANDS) : names;
+// Agents that make sense as the argument of /add, /remove and /ignore.
+function argumentChoices(command, agents) {
+    return agents.filter(function (a) {
+        if (command === "remove") return a.enabled;
+        var open = a.listed && a.supported && !a.enabled;
+        // Agents without permission prompts can only be added from settings, after a warning.
+        return command === "add" ? open && !a.unguarded : open && !a.ignored;
+    }).map(function (a) { return a.name; });
+}
+
+function isArgument(input) {
+    return /^\s*\/(add|remove|ignore)\s+[\w.-]*$/i.test(input);
+}
+
+// Suggestions for the "/word" or command argument being typed at the end of the input.
+function completions(input, names, agents) {
+    var arg = /^\s*\/(add|remove|ignore)\s+([\w.-]*)$/i.exec(input);
+    var typed, pool;
+    if (arg) {
+        typed = arg[2].toLowerCase();
+        pool = argumentChoices(arg[1].toLowerCase(), agents || []);
+    } else {
+        var m = /(^|\s)\/([\w.-]*)$/.exec(input);
+        if (!m) return [];
+        var atStart = input.slice(0, m.index + m[1].length).trim() === "";
+        typed = m[2].toLowerCase();
+        pool = atStart ? names.concat(COMMANDS) : names;
+    }
     var found = pool.filter(function (n) { return n.indexOf(typed) === 0; });
     return found.length === 1 && found[0] === typed ? [] : found;
 }
 
+function typedWord(input) {
+    return /[\w.-]*$/.exec(input)[0].toLowerCase();
+}
+
+// Enter completes a half-typed word; once it is a whole name, Enter sends.
+function enterCompletes(input, found) {
+    return found.length > 0 && found.indexOf(typedWord(input)) < 0;
+}
+
 function complete(input, choice) {
+    if (isArgument(input)) return input.replace(/[\w.-]*$/, choice);
     var done = input.replace(/\/[\w.-]*$/, "/" + choice);
     return done.trim() === "/" + choice ? done + " " : done;
 }

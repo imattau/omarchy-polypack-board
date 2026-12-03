@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -152,4 +152,38 @@ test("autocomplete offers agents, and commands only at the start", () => {
   assert.deepEqual(L.completions("plain", names), []);
   assert.equal(L.complete("hello /cl", "claude"), "hello /claude");
   assert.equal(L.complete("/co", "codex"), "/codex ");
+});
+
+test("enter completes a half-typed name and sends a whole one", () => {
+  const names = ["claude", "codex"];
+  const enter = input => L.enterCompletes(input, L.completions(input, names));
+  assert.equal(enter("/cl"), true);
+  assert.equal(enter("hello /c"), true);
+  assert.equal(enter("hello /claude"), false);
+  assert.equal(enter("/kill"), false);
+  assert.equal(enter("hello"), false);
+});
+
+test("every command can be completed with enter, then sent", () => {
+  for (const name of L.COMMANDS) {
+    const partial = "/" + name.slice(0, -1);
+    const found = L.completions(partial, [], []);
+    if (L.COMMANDS.includes(partial.slice(1))) continue;
+    assert.ok(found.includes(name), partial);
+    assert.equal(L.enterCompletes(partial, found), true, partial);
+    const done = L.complete(partial, name);
+    assert.equal(done, "/" + name + " ");
+    if (!["add", "remove", "ignore"].includes(name)) assert.deepEqual(L.completions(done, [], []), [], name);
+  }
+});
+
+test("agent arguments of add, remove and ignore complete", () => {
+  const agents = [{ name: "claude", enabled: true, listed: true, supported: true },
+    { name: "hermes", listed: true, supported: true }, { name: "pi", listed: true, supported: true, unguarded: true }];
+  assert.deepEqual(L.completions("/add ", [], agents), ["hermes"]);
+  assert.deepEqual(L.completions("/remove cl", [], agents), ["claude"]);
+  assert.deepEqual(L.completions("/ignore h", [], agents), ["hermes"]);
+  assert.equal(L.enterCompletes("/add her", ["hermes"]), true);
+  assert.equal(L.complete("/add her", "hermes"), "/add hermes");
+  assert.deepEqual(L.completions("/add hermes", [], agents), []);
 });

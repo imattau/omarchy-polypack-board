@@ -37,7 +37,7 @@ Item {
     property string settingsError: ""
     property var pendingChange: null
     readonly property var agentNames: Logic.mentionable(agents)
-    readonly property var suggestions: Logic.completions(input, agentNames)
+    readonly property var suggestions: Logic.completions(input, agentNames, agents)
     property int suggestion: 0
     onInputChanged: suggestion = 0
     property string message: ""
@@ -581,7 +581,7 @@ Item {
                         delegate: Button {
                             required property var modelData
                             required property int index
-                            text: "/" + modelData
+                            text: (Logic.isArgument(root.input) ? "" : "/") + modelData
                             selected: index === root.suggestion
                             bordered: true
                             foreground: Commons.Color.menu.text
@@ -616,7 +616,9 @@ Item {
                             if (!pasteProc.running) pasteProc.running = true;
                         } else if (ctrl && (event.key === Qt.Key_U || event.key === Qt.Key_W)) {
                             root.input = Logic.editInput(root.input, event.key === Qt.Key_U ? "u" : "w", "", true);
-                        } else if (root.suggestions.length && event.key === Qt.Key_Tab) {
+                        } else if (root.suggestions.length && (event.key === Qt.Key_Tab
+                                   || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                       && Logic.enterCompletes(root.input, root.suggestions)))) {
                             root.accept(root.suggestion);
                         } else if (root.suggestions.length && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
                             var count = root.suggestions.length;
@@ -643,7 +645,7 @@ Item {
                     elide: Text.ElideRight
                     text: root.message !== "" ? root.message
                           : root.showSettings ? "Tab move   Space/Enter press   Esc back"
-                          : root.suggestions.length ? "Tab complete   Up/Down choose   Enter send"
+                          : root.suggestions.length ? "Tab/Enter complete   Up/Down choose"
                           : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+, settings   Esc clear/close"
                     color: root.messageIsError ? Commons.Color.urgent : Commons.Color.menu.text
                     opacity: root.message !== "" ? 1.0 : 0.5
