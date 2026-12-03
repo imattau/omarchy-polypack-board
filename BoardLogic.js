@@ -4,6 +4,7 @@
 
 var STATUS_ORDER = ["claimed", "blocked", "open", "paused", "done", "cancelled"];
 var CONFIRM = { cancel: true, kill: true };
+var AGENT_ACTIONS = { add: true, remove: true, ignore: true };
 var CONTROLS = { pause: true, resume: true, cancel: true };
 
 function statusRank(status) {
@@ -73,16 +74,23 @@ function parseInput(input, hasSelection) {
         if (!hasSelection) return { type: "error", message: "Select a task first (Up/Down)" };
         return CONTROLS[name] ? { type: "control", action: name } : { type: "approve" };
     }
+    if (name === "agents") return { type: "agents" };
+    if (AGENT_ACTIONS[name]) {
+        return /^[a-z0-9][\w.-]*$/i.test(rest) ? { type: "agent", action: name, name: rest.toLowerCase() }
+                                               : { type: "error", message: "Usage: /" + name + " <agent>" };
+    }
     if (name === "kill" || name === "unkill") return { type: name };
     return { type: "error", message: "Unknown command /" + name };
 }
 
 function needsConfirm(cmd) {
-    return cmd.type === "kill" || (cmd.type === "control" && !!CONFIRM[cmd.action]);
+    return cmd.type === "kill" || (cmd.type === "control" && !!CONFIRM[cmd.action])
+        || (cmd.type === "agent" && cmd.action === "add");
 }
 
 function describe(cmd) {
     if (cmd.type === "kill") return "stop ALL agents and launching";
+    if (cmd.type === "agent") return "connect " + cmd.name + " and let the dispatcher launch it";
     if (cmd.type === "control") return cmd.action + " the selected task";
     return cmd.type;
 }
@@ -98,10 +106,24 @@ function commandArgv(bin, project, cmd, taskId) {
     case "new": return argv(bin, project, ["new", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
     case "approve": return argv(bin, project, ["approve", taskId]);
+    case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
     case "kill": return argv(bin, project, ["kill"]);
     case "unkill": return argv(bin, project, ["unkill"]);
     }
     return null;
+}
+
+function agentOffer(agents) {
+    var names = agents.filter(function (a) { return a.offer; }).map(function (a) { return a.name; });
+    if (!names.length) return "";
+    return "New agent" + (names.length > 1 ? "s" : "") + " available: " + names.join(", ")
+        + "   /add " + names[0] + " or /ignore " + names[0];
+}
+
+function agentSummary(agents) {
+    return agents.map(function (a) {
+        return a.name + " (" + (a.enabled ? "enabled" : !a.supported ? "unsupported" : a.ignored ? "ignored" : "available") + ")";
+    }).join(", ") || "No agents found";
 }
 
 function parseJson(text, fallback) {

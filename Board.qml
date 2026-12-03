@@ -27,6 +27,8 @@ Item {
     property bool reachable: true
     property var tasks: []
     property var thread: []
+    property var agents: []
+    property bool listAgents: false
     property int selected: 0
     property string input: ""
     property string message: ""
@@ -47,6 +49,7 @@ Item {
         setMessage("", false);
         refresh();
         projectsProc.running = true;
+        agentsProc.running = true;
         Qt.callLater(function () { keyCatcher.forceActiveFocus(); });
     }
     function close() { opened = false; }
@@ -114,8 +117,15 @@ Item {
     function run(command) {
         if (command.type === "error") { setMessage(command.message, true); return; }
         if (command.type === "none") return;
+        if (command.type === "agents") {
+            listAgents = true;
+            input = "";
+            setMessage("Checking agents...", false);
+            agentsProc.running = true;
+            return;
+        }
         if (Logic.needsConfirm(command) && !(pendingCommand && pendingCommand.type === command.type
-                && pendingCommand.action === command.action)) {
+                && pendingCommand.action === command.action && pendingCommand.name === command.name)) {
             pendingCommand = command;
             setMessage("Press Enter again to " + Logic.describe(command) + ", Esc to abort", true);
             return;
@@ -130,7 +140,8 @@ Item {
     }
     function submit() {
         // Re-pressing Enter on a pending confirmation re-parses the same text.
-        var text = input !== "" ? input : (pendingCommand ? "/" + (pendingCommand.action || pendingCommand.type) : "");
+        var text = input !== "" ? input : (pendingCommand ? "/" + (pendingCommand.action || pendingCommand.type)
+            + (pendingCommand.name ? " " + pendingCommand.name : "") : "");
         run(Logic.parseInput(text, selectedTask !== null));
     }
 
@@ -150,12 +161,25 @@ Item {
         stdout: StdioCollector { onStreamFinished: root.onProjects(text) }
     }
     Process {
+        id: agentsProc
+        command: Logic.argv(root.bin, root.project, ["agents"])
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var parsed = Logic.parseJson(text, null);
+                if (!parsed) return;
+                root.agents = parsed;
+                if (root.listAgents) { root.listAgents = false; root.setMessage(Logic.agentSummary(parsed), false); }
+            }
+        }
+    }
+    Process {
         id: actionProc
         stderr: StdioCollector { id: actionErr; waitForEnd: true }
         onExited: function (exitCode) {
             if (exitCode === 0) {
                 root.setMessage("Sent", false);
                 projectsProc.running = true;
+                agentsProc.running = true;
                 root.refresh();
             } else {
                 var err = String(actionErr.text).trim();
@@ -395,6 +419,17 @@ Item {
                 id: footer
                 anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: Style.spacing.panelPadding }
                 spacing: Style.space(6)
+
+                Text {
+                    width: parent.width
+                    visible: text !== ""
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    text: Logic.agentOffer(root.agents)
+                    color: Commons.Color.accent
+                    font.family: Style.font.menuFamily
+                    font.pixelSize: Style.font.caption
+                }
 
                 Rectangle {
                     width: parent.width

@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, parseJson, nextProject, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, parseJson, nextProject, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -79,4 +79,18 @@ test("input editing", () => {
   assert.equal(L.editInput("abc", "u", "", true), "");
   assert.equal(L.editInput("abc", "left", "", false), null);
   assert.equal(L.editInput("abc", "x", "\u007f", false), null);
+});
+
+test("agent commands: add needs confirmation, names are validated", () => {
+  const add = L.parseInput("/add OpenCode", false);
+  assert.deepEqual(add, { type: "agent", action: "add", name: "opencode" });
+  assert.equal(L.needsConfirm(add), true);
+  assert.equal(L.needsConfirm(L.parseInput("/ignore agy", false)), false);
+  assert.equal(L.parseInput("/add --help", false).type, "error");
+  assert.deepEqual(L.commandArgv("b", "p", add, ""), ["b", "--project", "p", "--json", "agents", "add", "opencode"]);
+});
+
+test("offer banner names only offered agents", () => {
+  assert.equal(L.agentOffer([{ name: "claude", offer: false }]), "");
+  assert.match(L.agentOffer([{ name: "agy", offer: true }]), /\/add agy/);
 });

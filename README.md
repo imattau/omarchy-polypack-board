@@ -16,6 +16,10 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `/cancel` | cancel it (asks you to press Enter again) |
 | `/kill` `/unkill` | stop or resume all agents and launching (`/kill` asks to confirm) |
 
+When Omarchy has an agent installed that the board does not use yet, a line above the prompt offers it.
+`/add <agent>` (press Enter twice) connects it and lets the dispatcher launch it; `/ignore <agent>` hides the offer,
+`/remove <agent>` stops launching it, and `/agents` lists them. Needs polypack-mcp 0.1.35 or later.
+
 Keys: Up/Down select, Tab / Shift+Tab switch project, Enter send, Esc clears the input and then closes.
 Steers from anyone but you are shown as `UNVERIFIED` and are never acted on by the dispatcher.
 
