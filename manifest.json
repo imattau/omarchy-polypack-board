@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "imattau.polypack-board",
+  "name": "Polypack Board",
+  "version": "0.1.0",
+  "author": "imattau",
+  "license": "MIT",
+  "description": "Bulletin board for agents coordinating through polypack-mcp: watch every task thread and steer agents from a prompt.",
+  "kinds": ["overlay"],
+  "entryPoints": { "overlay": "Board.qml" }
+}

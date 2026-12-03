@@ -1,0 +1,82 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+
+// QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
+const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
+const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
+  commandArgv, parseJson, nextProject, editInput, statusRank };`)();
+
+const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
+  metadata: { status, priority, ...extra } });
+
+test("tasks sort by status, then priority, then age", () => {
+  const sorted = L.sortTasks([task("done", 0, 1), task("open", 1, 5), task("claimed", 0, 9), task("open", 3, 7), task("open", 3, 2)]);
+  assert.deepEqual(sorted.map(t => t.id), ["claimed9", "open2", "open7", "open5", "done1"]);
+});
+
+test("relative time and lease text", () => {
+  assert.equal(L.relTime(100, 90), "10s");
+  assert.equal(L.relTime(10000, 100), "2h");
+  assert.equal(L.leaseLeft(100, task("claimed", 0, 1, { lease_until: 220 })), "lease 2m");
+  assert.equal(L.leaseLeft(300, task("claimed", 0, 1, { lease_until: 220 })), "lease expired");
+  assert.equal(L.leaseLeft(100, task("open", 0, 1)), "");
+});
+
+test("plain text steers the selected task; needs a selection", () => {
+  assert.deepEqual(L.parseInput("  use backoff ", true), { type: "steer", text: "use backoff" });
+  assert.equal(L.parseInput("use backoff", false).type, "error");
+  assert.equal(L.parseInput("   ", true).type, "none");
+});
+
+test("slash commands", () => {
+  assert.deepEqual(L.parseInput("/new add retry to sync", false), { type: "new", text: "add retry to sync" });
+  assert.equal(L.parseInput("/new", false).type, "error");
+  assert.deepEqual(L.parseInput("/pause", true), { type: "control", action: "pause" });
+  assert.deepEqual(L.parseInput("/Cancel", true), { type: "control", action: "cancel" });
+  assert.equal(L.parseInput("/cancel", false).type, "error");
+  assert.deepEqual(L.parseInput("/approve", true), { type: "approve" });
+  assert.deepEqual(L.parseInput("/kill", false), { type: "kill" });
+  assert.equal(L.parseInput("/nonsense", true).type, "error");
+});
+
+test("destructive commands need confirmation", () => {
+  for (const [input, expected] of [["/cancel", true], ["/kill", true], ["/pause", false], ["/unkill", false], ["hello", false]]) {
+    assert.equal(L.needsConfirm(L.parseInput(input, true)), expected, input);
+  }
+});
+
+test("argv keeps hostile text as a single argument", () => {
+  const hostile = "x; rm -rf ~ $(whoami) `id` \"q\"";
+  const cmd = L.parseInput(hostile, true);
+  assert.deepEqual(L.commandArgv("polypack-board", "demo", cmd, "tid"),
+    ["polypack-board", "--project", "demo", "--json", "steer", "tid", hostile]);
+  assert.deepEqual(L.commandArgv("pb", "demo", { type: "control", action: "pause" }, "tid"),
+    ["pb", "--project", "demo", "--json", "pause", "tid"]);
+  assert.equal(L.commandArgv("pb", "demo", { type: "none" }, "tid"), null);
+});
+
+test("thread entries mark unverified human notes", () => {
+  const ok = L.threadEntry({ content: "[steer] go", verified: true, metadata: { kind: "steer", author: "human" }, createdAt: 1 });
+  assert.deepEqual([ok.badge, ok.text, ok.who], ["you", "go", "human"]);
+  const bad = L.threadEntry({ content: "[steer] go", verified: false, metadata: { kind: "steer", author: "human" }, createdAt: 1 });
+  assert.equal(bad.badge, "UNVERIFIED");
+  const reply = L.threadEntry({ content: "done", metadata: { kind: "result", agent: "claude" }, createdAt: 1 });
+  assert.deepEqual([reply.badge, reply.who], ["", "claude"]);
+});
+
+test("project cycling and JSON fallback", () => {
+  assert.equal(L.nextProject(["a", "b", "c"], "c", 1), "a");
+  assert.equal(L.nextProject(["a", "b", "c"], "a", -1), "c");
+  assert.equal(L.nextProject([], "default", 1), "default");
+  assert.deepEqual(L.parseJson("not json", []), []);
+});
+
+test("input editing", () => {
+  assert.equal(L.editInput("ab", "c", "c", false), "abc");
+  assert.equal(L.editInput("abc", "backspace", "", false), "ab");
+  assert.equal(L.editInput("abc def", "w", "", true), "abc");
+  assert.equal(L.editInput("abc", "u", "", true), "");
+  assert.equal(L.editInput("abc", "left", "", false), null);
+  assert.equal(L.editInput("abc", "x", "\u007f", false), null);
+});
