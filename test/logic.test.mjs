@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, parseJson, nextProject, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, nextProject, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -98,4 +98,10 @@ test("offer banner names only offered agents", () => {
 test("activity keeps the latest lines", () => {
   assert.equal(L.activityText(["a", "b", "c"], 2), "b\nc");
   assert.equal(L.activityText(null, 2), "");
+});
+
+test("paste stays on one line and drops control characters", () => {
+  assert.equal(L.pasteInput("", "  one\r\ntwo\tthree\n"), "one two three");
+  assert.equal(L.pasteInput("/new ", "fix\u001b[31m\u202e it"), "/new fix[31m it");
+  assert.equal(L.pasteInput("", "x".repeat(9000)).length, 4000);
 });

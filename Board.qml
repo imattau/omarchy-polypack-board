@@ -192,6 +192,17 @@ Item {
         }
     }
     Process {
+        id: pasteProc
+        command: ["wl-paste", "--no-newline", "--type", "text"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.opened || text === "") return;
+                root.input = Logic.pasteInput(root.input, text);
+                if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
+            }
+        }
+    }
+    Process {
         id: actionProc
         stderr: StdioCollector { id: actionErr; waitForEnd: true }
         onExited: function (exitCode) {
@@ -252,6 +263,9 @@ Item {
                         if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
                         else if (root.input !== "") root.input = "";
                         else root.dismiss();
+                    } else if ((ctrl && event.key === Qt.Key_V)   // also what Omarchy's Super+V sends
+                               || ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Insert)) {
+                        if (!pasteProc.running) pasteProc.running = true;
                     } else if (event.key === Qt.Key_Tab) {
                         root.switchProject(Logic.nextProject(root.projects, root.project, 1));
                     } else if (event.key === Qt.Key_Backtab) {

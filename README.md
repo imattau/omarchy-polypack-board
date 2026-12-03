@@ -23,6 +23,8 @@ When Omarchy has an agent installed that the board does not use yet, a line abov
 Background agents (Claude, Codex) open no window: their latest output shows under the task's thread, and permission
 requests from Claude arrive as desktop notifications.
 
+Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so pasting never sends.
+
 Keys: Up/Down select, Tab / Shift+Tab switch project, Enter send, Esc clears the input and then closes.
 Steers from anyone but you are shown as `UNVERIFIED` and are never acted on by the dispatcher.
 

@@ -140,6 +140,17 @@ function nextProject(projects, current, step) {
     return projects[((i < 0 ? 0 : i) + step + projects.length) % projects.length];
 }
 
+// Pasting: the prompt is one line, so line breaks and tabs become spaces (a paste never submits),
+// other control characters are dropped, and the length is capped.
+var MAX_INPUT = 4000;
+
+function pasteInput(current, clip) {
+    var text = String(clip).replace(/[\r\n\t\u2028\u2029]+/g, " ")
+        .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+    if (!current) text = text.replace(/^\s+/, "");
+    return (current + text.replace(/\s+$/, "")).slice(0, MAX_INPUT);
+}
+
 // Typing: returns the new input string, or null if the key is not an edit.
 function editInput(current, key, text, ctrl) {
     if (ctrl && key === "u") return "";
