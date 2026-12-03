@@ -64,6 +64,25 @@ function sortTasks(tasks, mode) {
     return out;
 }
 
+function subCount(task, tasks) {
+    return tasks.filter(function (t) { return t.depth && t.metadata.parent === task.id; }).length;
+}
+
+// The rows to show: sub-tasks of a folded task are left out.
+function visibleTasks(sorted, folded) {
+    return sorted.filter(function (t) { return !(t.depth && folded.indexOf(t.metadata.parent) >= 0); });
+}
+
+function toggleFold(folded, id) {
+    return folded.indexOf(id) >= 0 ? folded.filter(function (f) { return f !== id; }) : folded.concat([id]);
+}
+
+// The folded list with the given task's parent opened, so that the task can be selected.
+function reveal(folded, tasks, id) {
+    var hidden = tasks.filter(function (t) { return t.id === id && t.depth; })[0];
+    return hidden && folded.indexOf(hidden.metadata.parent) >= 0 ? toggleFold(folded, hidden.metadata.parent) : folded;
+}
+
 // Under a question asked of every agent, a row only needs to say whose it is.
 function rowTitle(task, tasks) {
     var title = taskTitle(task);

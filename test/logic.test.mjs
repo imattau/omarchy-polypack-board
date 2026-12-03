@@ -4,7 +4,7 @@ import test from "node:test";
 
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
-const L = new Function(`${src}; return { sortTasks, rowTitle, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
+const L = new Function(`${src}; return { sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
   commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
@@ -277,4 +277,15 @@ test("sub-tasks sit under their parent in its order", () => {
   assert.deepEqual([...sorted.map((x) => x.id)], ["p", "a", "b", "lone", "orphan"]);
   assert.deepEqual([...sorted.map((x) => x.depth)], [0, 1, 1, 0, 0]);
   assert.equal(L.rowTitle(sorted[1], sorted), "claude");
+});
+
+test("folding a task hides its sub-tasks until one is wanted", () => {
+  const t = (id, extra = {}) => ({ id, createdAt: 1, content: "[task] x", metadata: { status: "open", ...extra } });
+  const all = L.sortTasks([t("p", { children: ["a"] }), t("a", { parent: "p" }), t("q")], "status");
+  assert.equal(L.subCount(all[0], all), 1);
+  const folded = L.toggleFold([], "p");
+  assert.deepEqual([...L.visibleTasks(all, folded).map((x) => x.id)], ["p", "q"]);
+  assert.deepEqual([...L.reveal(folded, all, "a")], []);
+  assert.deepEqual([...L.reveal(folded, all, "q")], ["p"]);
+  assert.deepEqual([...L.toggleFold(folded, "p")], []);
 });

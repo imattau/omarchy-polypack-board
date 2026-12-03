@@ -25,7 +25,9 @@ Item {
     property var projects: []
     property bool killed: false
     property bool reachable: true
-    property var tasks: []
+    property var tasks: []  // the rows shown
+    property var allTasks: []  // including sub-tasks of folded ones
+    property var folded: []  // ids of tasks whose sub-tasks are hidden
     property var thread: []
     property string copied: ""  // the entry just copied, so its button can say so
     property string activity: ""
@@ -67,6 +69,7 @@ Item {
         showSettings = false;
         showArchive = false;
         tasks = [];
+        allTasks = [];
         setMessage("", false);
         refresh();
         projectsProc.running = true;
@@ -146,7 +149,9 @@ Item {
         var target = wanted !== "" ? wanted : previous;
         var parsed = Logic.parseJson(text, null);
         if (!parsed) return;
-        tasks = Logic.sortTasks(parsed, sortMode);
+        allTasks = Logic.sortTasks(parsed, sortMode);
+        if (wanted !== "") folded = Logic.reveal(folded, allTasks, wanted);
+        tasks = Logic.visibleTasks(allTasks, folded);
         var keep = -1;
         for (var i = 0; i < tasks.length; i++) if (tasks[i].id === target) keep = i;
         if (keep >= 0) wanted = "";
@@ -175,10 +180,23 @@ Item {
     function cycleSort() {
         var current = selectedId;
         sortMode = Logic.nextSort(sortMode);
-        viewFile.setText(JSON.stringify({ sort: sortMode }) + "\n");
-        tasks = Logic.sortTasks(tasks, sortMode);
-        for (var i = 0; i < tasks.length; i++) if (tasks[i].id === current) selected = i;
+        saveView();
+        allTasks = Logic.sortTasks(allTasks, sortMode);
+        showRows(current);
         refresh();
+    }
+    function saveView() { viewFile.setText(JSON.stringify({ sort: sortMode, folded: folded }) + "\n"); }
+    function showRows(keep) {
+        tasks = Logic.visibleTasks(allTasks, folded);
+        for (var i = 0; i < tasks.length; i++) if (tasks[i].id === keep) selected = i;
+    }
+    // Hides or shows the sub-tasks under the selected task, if it has any.
+    function toggleThread() {
+        if (!selectedTask || Logic.subCount(selectedTask, allTasks) === 0) return;
+        var current = selectedId;
+        folded = Logic.toggleFold(folded, current);
+        saveView();
+        showRows(current);
     }
     function copyEntry(entry) {
         if (copyProc.running) return;
@@ -193,6 +211,7 @@ Item {
         wanted = "";
         input = "";
         tasks = [];
+        allTasks = [];
         thread = [];
         activity = "";
         selected = 0;
@@ -204,6 +223,7 @@ Item {
         if (name === project) return;
         project = name;
         tasks = [];
+        allTasks = [];
         thread = [];
         activity = "";
         selected = 0;
@@ -276,6 +296,8 @@ Item {
         onLoaded: {
             var saved = Logic.parseJson(text(), {});
             if (Logic.SORTS.indexOf(saved.sort) >= 0) root.sortMode = saved.sort;
+            if (Array.isArray(saved.folded)) root.folded = saved.folded.map(String);
+            root.showRows(root.selectedId);
         }
     }
     Process {
@@ -530,7 +552,11 @@ Item {
                             id: rowMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: { root.select(index); root.focusPrompt(); }
+                            onClicked: {  // also folds or unfolds a task that has sub-tasks
+                                root.select(index);
+                                root.toggleThread();
+                                root.focusPrompt();
+                            }
                         }
                         Rectangle {  // status dot: hollow until someone is working or it is done
                             x: Style.space(10) + taskRow.indent
@@ -565,7 +591,9 @@ Item {
                             spacing: Style.space(3)
                             Label {
                                 width: parent.width
-                                text: Logic.rowTitle(modelData, root.tasks)
+                                readonly property int subs: Logic.subCount(modelData, root.allTasks)
+                                text: (subs === 0 ? "" : root.folded.indexOf(modelData.id) >= 0 ? "▸ (" + subs + ") " : "▾ ")
+                                      + Logic.rowTitle(modelData, root.allTasks)
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 color: current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
@@ -574,7 +602,7 @@ Item {
                             Label {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: (Logic.askProgress(root.tasks[index] || modelData, root.tasks) || (Logic.isDraft(modelData) ? "blank" : status))
+                                text: (Logic.askProgress(root.tasks[index] || modelData, root.allTasks) || (Logic.isDraft(modelData) ? "blank" : status))
                                       + (Logic.taskOwner(modelData) !== "" ? " · " + Logic.taskOwner(modelData) : "")
                                       + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? " · " + Logic.leaseLeft(root.nowSec, modelData) : "")
                                       + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
@@ -796,6 +824,8 @@ Item {
                             root.viewArchive(!root.showArchive);
                         } else if (ctrl && event.key === Qt.Key_S) {
                             root.cycleSort();
+                        } else if (ctrl && event.key === Qt.Key_E) {
+                            root.toggleThread();
                         } else if (ctrl && event.key === Qt.Key_O) {
                             root.showActivity = !root.showActivity;
                         } else if (ctrl && event.key === Qt.Key_Comma) {
