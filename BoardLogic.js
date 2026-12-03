@@ -126,6 +126,10 @@ function agentSummary(agents) {
     }).join(", ") || "No agents found";
 }
 
+function activityText(lines, limit) {
+    return Array.isArray(lines) ? lines.slice(-limit).join("\n") : "";
+}
+
 function parseJson(text, fallback) {
     try { return JSON.parse(text); } catch (e) { return fallback; }
 }

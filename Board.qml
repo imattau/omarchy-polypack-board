@@ -27,6 +27,7 @@ Item {
     property bool reachable: true
     property var tasks: []
     property var thread: []
+    property string activity: ""
     property var agents: []
     property bool listAgents: false
     property int selected: 0
@@ -69,6 +70,11 @@ Item {
         refreshThread();
     }
     function refreshThread() {
+        if (selectedId !== "" && !activityProc.running) {
+            activityProc.taskId = selectedId;
+            activityProc.command = Logic.argv(bin, project, ["activity", selectedId]);
+            activityProc.running = true;
+        }
         if (selectedId === "" || showProc.running) return;
         showProc.command = Logic.argv(bin, project, ["show", selectedId]);
         showProc.running = true;
@@ -82,6 +88,7 @@ Item {
         for (var i = 0; i < tasks.length; i++) if (tasks[i].id === previous) keep = i;
         selected = keep >= 0 ? keep : Math.min(selected, Math.max(0, tasks.length - 1));
         if (selectedId !== previous) thread = [];
+        activity = "";
         refreshThread();
     }
     function onShow(text) {
@@ -103,6 +110,7 @@ Item {
         project = name;
         tasks = [];
         thread = [];
+        activity = "";
         selected = 0;
         refresh();
     }
@@ -110,6 +118,7 @@ Item {
         if (index < 0 || index >= tasks.length || index === selected) return;
         selected = index;
         thread = [];
+        activity = "";
         refreshThread();
     }
 
@@ -169,6 +178,16 @@ Item {
                 if (!parsed) return;
                 root.agents = parsed;
                 if (root.listAgents) { root.listAgents = false; root.setMessage(Logic.agentSummary(parsed), false); }
+            }
+        }
+    }
+    Process {
+        id: activityProc
+        property string taskId: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (activityProc.taskId === root.selectedId)
+                    root.activity = Logic.activityText(Logic.parseJson(text, []), 8);
             }
         }
     }
@@ -371,7 +390,7 @@ Item {
                     id: threadView
                     x: divider.x + Style.space(10)
                     width: body.width - x
-                    height: body.height
+                    height: body.height - (activityBox.visible ? activityBox.height + Style.space(8) : 0)
                     clip: true
                     spacing: Style.space(8)
                     model: root.thread
@@ -410,6 +429,33 @@ Item {
                         opacity: 0.6
                         font.family: Style.font.menuFamily
                         font.pixelSize: Style.font.body
+                    }
+                }
+
+                // Latest output of the selected task's background agent
+                Rectangle {
+                    id: activityBox
+                    visible: root.activity !== ""
+                    x: threadView.x
+                    width: threadView.width
+                    height: Math.min(activityLabel.implicitHeight + Style.space(12), Math.round(body.height * 0.4))
+                    anchors.bottom: parent.bottom
+                    radius: Style.cornerRadius
+                    color: "transparent"
+                    border.color: Commons.Color.menu.border
+                    border.width: 1
+                    clip: true
+                    Text {
+                        id: activityLabel
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Style.space(6) }
+                        // Agent output is data: plain text only.
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        text: root.activity
+                        color: Commons.Color.menu.text
+                        opacity: 0.75
+                        font.family: Style.font.menuFamily
+                        font.pixelSize: Style.font.caption
                     }
                 }
             }

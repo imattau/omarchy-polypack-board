@@ -27,3 +27,4 @@ for attempt in $(seq 1 20); do
   sleep 0.5
 done
 echo "Activated $id."
+echo "If you upgraded, run: omarchy restart shell"

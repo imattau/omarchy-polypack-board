@@ -20,6 +20,9 @@ When Omarchy has an agent installed that the board does not use yet, a line abov
 `/add <agent>` (press Enter twice) connects it and lets the dispatcher launch it; `/ignore <agent>` hides the offer,
 `/remove <agent>` stops launching it, and `/agents` lists them. Needs polypack-mcp 0.1.35 or later.
 
+Background agents (Claude, Codex) open no window: their latest output shows under the task's thread, and permission
+requests from Claude arrive as desktop notifications.
+
 Keys: Up/Down select, Tab / Shift+Tab switch project, Enter send, Esc clears the input and then closes.
 Steers from anyone but you are shown as `UNVERIFIED` and are never acted on by the dispatcher.
 
