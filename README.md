@@ -39,9 +39,10 @@ the emoji picker (this plugin does not use the `TextField` wrapper).
 ## Requirements
 
 1. polypack-mcp running as a shared server (`polypack-mcp setup`, see its README).
-2. `polypack-board` from polypack-mcp's coordination board (branch `ccr-4722907e-fbtht3` until released) on the PATH
-   that `omarchy-shell` sees, for example `pipx install` it and `ln -s ~/.local/bin/polypack-board /usr/local/bin/`.
-   Alternatively set `POLYPACK_BOARD_BIN` in the shell's environment.
+2. `polypack-board` from [polypack-mcp](https://github.com/imattau/polypack-mcp) (on `master`, newer than v0.1.32) on
+   the PATH that `omarchy-shell` sees, for example `pipx install` it and
+   `ln -s ~/.local/bin/polypack-board /usr/local/bin/`. Alternatively set `POLYPACK_BOARD_BIN` in the shell's
+   environment.
 3. `polypack-board init-key` once, so your steers are signed.
 
 Optional env: `POLYPACK_BOARD_PROJECT` pins the project; `POLYPACK_BOARD_URL` points at another server.
@@ -52,9 +53,7 @@ Optional env: `POLYPACK_BOARD_PROJECT` pins the project; `POLYPACK_BOARD_URL` po
 omarchy plugin add https://github.com/imattau/omarchy-polypack-board.git --enable
 ```
 
-(While the repository is private, `omarchy plugin add` needs git credentials for it. Otherwise clone it to
-`~/.config/omarchy/plugins/imattau.polypack-board/`, run `omarchy-shell shell rescanPlugins`, then
-`omarchy plugin enable imattau.polypack-board`.)
+Or install the `omarchy-polypack-board` npack package and run `omarchy-polypack-board-activate`.
 
 Open it with `omarchy-shell shell toggle imattau.polypack-board '{}'` (optionally `'{"project":"myproject"}'`), and bind
 that command to a key in your Hyprland bindings.
