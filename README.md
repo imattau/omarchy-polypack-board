@@ -30,6 +30,9 @@ The text field has focus as soon as the board opens. **Settings** (button, `Ctrl
 switch, how agents are chosen, launch limits, semantic search, the daily librarian, and adding or removing the agents
 the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later.
 
+With **Split new tasks** on (settings), a `/new` task gets a numbered plan in its thread; read it and `/approve` to have
+agents take the steps in turn.
+
 Keys: Up/Down select, Tab / Shift+Tab switch project, Enter send, Esc clears the input and then closes.
 Steers from anyone but you are shown as `UNVERIFIED` and are never acted on by the dispatcher.
 

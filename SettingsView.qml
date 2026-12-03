@@ -93,6 +93,15 @@ FocusScope {
                     }
                 }
 
+                SettingRow {
+                    title: "Split new tasks: " + (view.dispatcher && view.dispatcher.planning ? "on" : "off")
+                    detail: "One agent lists the steps, you approve once, agents take them in turn."
+                    SettingButton {
+                        text: view.dispatcher && view.dispatcher.planning ? "Turn off" : "Turn on"
+                        onClicked: view.board.change("planning", "planning", view.dispatcher.planning ? "off" : "on")
+                    }
+                }
+
                 Label { text: "Memory"; font.bold: true; color: Commons.Color.accent; topPadding: Style.space(6) }
                 SettingRow {
                     title: "Semantic search: " + view.semantic.state

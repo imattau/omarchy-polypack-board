@@ -52,7 +52,15 @@ function threadEntry(item) {
     var badge = "";
     if (kind === "steer" || kind === "control") badge = item.verified ? "you" : "UNVERIFIED";
     var text = String(item.content).replace(/^\[(steer|control|task)\]\s*/, "");
-    return { kind: kind, who: who, badge: badge, text: text, verified: item.verified === true, createdAt: item.createdAt };
+    var entry = { kind: kind, who: who, badge: badge, text: text, verified: item.verified === true, createdAt: item.createdAt };
+    if (kind === "plan") {
+        // Shown from the steps themselves, which are what approval signs, never from the reply's own text.
+        var steps = Array.isArray(meta.steps) ? meta.steps : [];
+        entry.text = steps.map(function (s, i) { return (i + 1) + ". " + s; }).join("\n\n");
+        entry.badge = "type /approve to run these";
+        entry.plan = item.id + ":" + item.revision;
+    }
+    return entry;
 }
 
 // Turn what the user typed into a command description.
@@ -109,7 +117,7 @@ function commandArgv(bin, project, cmd, taskId) {
     case "new": return argv(bin, project, ["new", cmd.text]);
     case "ask": return argv(bin, project, ["new", "--agent", cmd.agent, "--", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
-    case "approve": return argv(bin, project, ["approve", taskId]);
+    case "approve": return argv(bin, project, ["approve", taskId].concat(cmd.plan ? ["--plan", cmd.plan] : []));
     case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
     case "kill": return argv(bin, project, ["kill"]);
     case "unkill": return argv(bin, project, ["unkill"]);
@@ -293,4 +301,10 @@ function complete(input, choice) {
     if (isArgument(input)) return input.replace(/[\w.-]*$/, choice);
     var done = input.replace(/\/[\w.-]*$/, "/" + choice);
     return done.trim() === "/" + choice ? done + " " : done;
+}
+
+// The plan /approve refers to: the newest one in the thread on screen, "" if there is none.
+function shownPlan(thread) {
+    for (var i = thread.length - 1; i >= 0; i--) if (thread[i].plan) return thread[i].plan;
+    return "";
 }

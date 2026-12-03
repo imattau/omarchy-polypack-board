@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, COMMANDS, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -186,4 +186,13 @@ test("agent arguments of add, remove and ignore complete", () => {
   assert.equal(L.enterCompletes("/add her", ["hermes"]), true);
   assert.equal(L.complete("/add her", "hermes"), "/add hermes");
   assert.deepEqual(L.completions("/add hermes", [], agents), []);
+});
+
+test("a plan is shown from its steps and approved by id and revision", () => {
+  const entry = L.threadEntry({ id: "p", revision: 2, content: "harmless", createdAt: 1,
+    metadata: { kind: "plan", steps: ["a", "b"] } });
+  assert.equal(entry.text, "1. a\n\n2. b");
+  assert.equal(L.shownPlan([entry]), "p:2");
+  assert.equal(L.shownPlan([]), "");
+  assert.deepEqual(L.commandArgv("b", "p", { type: "approve", plan: "p:2" }, "t").slice(-4), ["approve", "t", "--plan", "p:2"]);
 });

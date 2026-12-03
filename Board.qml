@@ -189,6 +189,8 @@ Item {
             return;
         }
         pendingCommand = null;
+        if (command.type === "approve" && selectedTask && !selectedTask.metadata.planned)
+            command.plan = Logic.shownPlan(thread);
         var argv = Logic.commandArgv(bin, project, command, selectedId);
         if (!argv || actionProc.running) return;
         actionProc.command = argv;
