@@ -618,18 +618,6 @@ Item {
                         readonly property bool justCopied: root.copied === Logic.entryKey(modelData)
                         width: ListView.view.width
                         height: entry.implicitHeight + Style.space(18)
-                        HoverHandler { id: messageHover }
-                        Button {
-                            z: 1
-                            visible: messageHover.hovered || message.justCopied
-                            anchors { top: parent.top; right: parent.right; margins: Style.space(4) }
-                            text: message.justCopied ? "Copied" : "Copy"
-                            bordered: true
-                            background: Commons.Color.menu.background
-                            foreground: Commons.Color.menu.text
-                            fontSize: Style.font.caption
-                            onClicked: { root.copyEntry(message.modelData); root.focusPrompt(); }
-                        }
                         radius: Style.cornerRadius
                         color: Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
                         Rectangle {  // marks your own words and anything unverified
@@ -668,6 +656,18 @@ Item {
                                 font.pixelSize: Style.font.body
                                 onActiveFocusChanged: if (!activeFocus) deselect()
                                 Keys.onEscapePressed: root.focusPrompt()
+                            }
+                            Button {  // small copy icon at the end of every message, as chat interfaces have
+                                iconText: message.justCopied ? "\udb80\udd2c" : "\udb80\udd8f"  // check / copy
+                                text: message.justCopied ? "Copied" : ""
+                                tooltipText: "Copy"
+                                foreground: Commons.Color.menu.text
+                                fontSize: Style.font.caption
+                                iconSize: Style.font.body
+                                horizontalPadding: Style.space(4)
+                                verticalPadding: Style.space(2)
+                                opacity: hot || message.justCopied ? 1 : 0.6
+                                onClicked: { root.copyEntry(message.modelData); root.focusPrompt(); }
                             }
                         }
                     }

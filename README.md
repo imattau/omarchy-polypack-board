@@ -6,7 +6,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 - Left: every task on the board, with owner and lease time. `Ctrl+S` or the **Sort** button switches between status
   (claimed, blocked, open, paused, done), newest created, latest update, and last worked on.
 - Right: the selected task's whole thread (task, steers, acknowledgements, results), refreshed every 3 seconds.
-- Copying: hover a message for its **Copy** button, or select part of it with the mouse and press `Ctrl+C`
+- Copying: click the small copy icon at the end of any message, or select part of it with the mouse and press `Ctrl+C`
   (`Esc` returns to the prompt).
 - Bottom: a prompt. Plain text **steers the selected task**. Slash commands do the rest.
 
