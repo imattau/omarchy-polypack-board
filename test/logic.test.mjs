@@ -4,7 +4,7 @@ import test from "node:test";
 
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
-const L = new Function(`${src}; return { sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
+const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
   commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
@@ -288,4 +288,25 @@ test("folding a task hides its sub-tasks until one is wanted", () => {
   assert.deepEqual([...L.reveal(folded, all, "a")], []);
   assert.deepEqual([...L.reveal(folded, all, "q")], ["p"]);
   assert.deepEqual([...L.toggleFold(folded, "p")], []);
+});
+
+test("an agent's notes fold away from what it hands over", () => {
+  const e = (kind, agent, text = "x", createdAt = 1) => L.threadEntry({ content: text, createdAt, metadata: { kind, agent } });
+  const thread = [e("task"), e("reply", "dispatcher", "[routing] a"), e("reply", "a", "looking", 2), e("result", "a", "done", 3)];
+  const folded = L.threadRows(thread, []);
+  assert.deepEqual([...folded.map((r) => r.kind)], ["task", "notes", "result"]);
+  assert.equal(folded[1].count, 2);
+  assert.equal(L.threadRows(thread, [folded[1].key]).length, 5);
+  assert.equal(L.readFrom(folded), 2);
+  const chat = L.threadRows([e("task"), e("reply", "a", "here it is")], []);
+  assert.deepEqual([...chat.map((r) => r.kind)], ["task", "reply"]);
+  assert.equal(L.entryTitle(e("reply", "dispatcher", "Summary of the answers: y")), "Summary");
+});
+
+test("formatting never turns an agent's text into links, images or markup", () => {
+  const html = L.richText('## Head\n<img src="http://x">\n[a](http://y) ![b](http://z)\n- **bold** `<c>`\n```\n<a href=q>\n```');
+  assert.ok(!/<(img|a)\b/.test(html));
+  assert.match(html, /<b>Head<\/b>/);
+  assert.match(html, /<b>bold<\/b> <code>&lt;c&gt;<\/code>/);
+  assert.match(L.richText("1. Step 1 of 2 - look. Do (a) this; (b) that"), /<b>1\. Step 1 of 2 - look<\/b>.*\(b\) that/);
 });

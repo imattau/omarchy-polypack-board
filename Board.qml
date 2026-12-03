@@ -29,6 +29,8 @@ Item {
     property var allTasks: []  // including sub-tasks of folded ones
     property var folded: []  // ids of tasks whose sub-tasks are hidden
     property var thread: []
+    property var openNotes: []  // runs of an agent's working notes that have been opened
+    readonly property var threadRows: Logic.threadRows(thread, openNotes)
     property string copied: ""  // the entry just copied, so its button can say so
     property string activity: ""
     property bool showActivity: false  // the agent's raw output, folded behind one line
@@ -56,7 +58,12 @@ Item {
 
     readonly property var selectedTask: (selected >= 0 && selected < tasks.length) ? tasks[selected] : null
     readonly property string selectedId: selectedTask ? selectedTask.id : ""
-    onSelectedIdChanged: showActivity = false
+    onSelectedIdChanged: { showActivity = false; openNotes = []; }
+    function toggleNotes(key) {
+        var at = threadView.contentY;
+        openNotes = Logic.toggleFold(openNotes, key);
+        Qt.callLater(function () { threadView.contentY = at; });
+    }
 
     // ---- open / close, same contract as the first-party overlays ----
     function open(payloadJson) {
@@ -156,8 +163,9 @@ Item {
         for (var i = 0; i < tasks.length; i++) if (tasks[i].id === target) keep = i;
         if (keep >= 0) wanted = "";
         selected = keep >= 0 ? keep : Math.min(selected, Math.max(0, tasks.length - 1));
-        if (selectedId !== previous) thread = [];
-        activity = "";
+        // Only another task clears the activity line: emptying it on every refresh made it blink and
+        // resize the thread under it.
+        if (selectedId !== previous) { thread = []; activity = ""; }
         refreshThread();
     }
     function onShow(text) {
@@ -167,7 +175,14 @@ Item {
         // Rebuilding an unchanged thread every refresh would drop a text selection and the scroll position.
         if (JSON.stringify(next) === JSON.stringify(thread)) return;
         thread = next;
-        threadView.positionViewAtEnd();
+        Qt.callLater(showLatest);
+    }
+    // The start of the latest answer, so it reads from the top; the end while an agent is still working.
+    function showLatest() {
+        var from = selectedTask && selectedTask.metadata.status === "claimed" ? -1 : Logic.readFrom(threadRows);
+        threadView.forceLayout();
+        if (from < 0) threadView.positionViewAtEnd();
+        else threadView.positionViewAtIndex(from, ListView.Beginning);
     }
     function onProjects(text) {
         var parsed = Logic.parseJson(text, null);
@@ -656,32 +671,50 @@ Item {
                     width: body.width - x
                     height: body.height - (activityRow.visible ? activityRow.height + Style.space(8) : 0)
                             - (activityBox.visible ? activityBox.height + Style.space(8) : 0)
-                    onHeightChanged: if (root.selectedTask && root.selectedTask.metadata.status === "claimed") positionViewAtEnd()
+                    // The activity line takes room from the bottom: put the reading place back, so that it never
+                    // leaves the end of a message, and its copy button, out of sight.
+                    onHeightChanged: Qt.callLater(root.showLatest)
                     clip: true
                     spacing: Style.space(8)
-                    model: root.thread
+                    model: root.threadRows
+                    footer: Item { width: 1; height: Style.space(4) }
                     delegate: Rectangle {
                         id: message
                         required property var modelData
                         readonly property bool justCopied: root.copied === Logic.entryKey(modelData)
+                        readonly property bool fold: modelData.kind === "notes"  // the line over folded notes
+                        readonly property bool aside: modelData.note === true    // one of those notes
+                        readonly property bool handed: Logic.readFrom([modelData]) === 0 || Logic.entryTitle(modelData) === "Summary"
                         width: ListView.view.width
-                        height: entry.implicitHeight + Style.space(18)
+                        height: fold ? notesButton.implicitHeight : entry.implicitHeight + Style.space(18)
                         radius: Style.cornerRadius
-                        color: Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
+                        color: fold || aside ? "transparent" : Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
+                        Button {
+                            id: notesButton
+                            visible: message.fold
+                            text: (message.modelData.open ? "▾ " : "▸ ") + message.modelData.count
+                                  + (message.modelData.count === 1 ? " working note" : " working notes")
+                            foreground: Commons.Color.menu.text
+                            fontSize: Style.font.caption
+                            opacity: 0.7
+                            onClicked: { root.toggleNotes(message.modelData.key); root.focusPrompt(); }
+                        }
                         Rectangle {  // marks your own words and anything unverified
-                            visible: modelData.kind === "steer" || modelData.badge === "UNVERIFIED"
+                            visible: modelData.kind === "steer" || modelData.badge === "UNVERIFIED" || message.handed
                             width: Style.space(3); height: parent.height
                             color: modelData.badge === "UNVERIFIED" ? Commons.Color.urgent : Commons.Color.accent
                         }
                         Column {
                             id: entry
+                            visible: !message.fold
+                            opacity: message.aside ? 0.6 : 1
                             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Style.space(9)
-                                      leftMargin: Style.space(12) }
+                                      leftMargin: Style.space(message.aside ? 24 : 12) }
                             spacing: Style.space(4)
                             Label {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: modelData.kind + (modelData.who !== "" ? " · " + modelData.who : "")
+                                text: Logic.entryTitle(modelData) + (modelData.who !== "" ? " · " + modelData.who : "")
                                       + (modelData.badge !== "" ? "  [" + modelData.badge + "]" : "")
                                       + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
                                 color: modelData.badge === "UNVERIFIED" ? Commons.Color.urgent
@@ -694,9 +727,9 @@ Item {
                                 width: parent.width
                                 readOnly: true
                                 selectByMouse: true
-                                textFormat: TextEdit.PlainText  // agent-authored: never rendered as markup
+                                textFormat: TextEdit.RichText  // richText escapes the agent's words first
                                 wrapMode: TextEdit.Wrap
-                                text: modelData.text
+                                text: Logic.richText(message.modelData.text)
                                 color: Commons.Color.menu.text
                                 selectionColor: Commons.Color.accent
                                 selectedTextColor: Commons.Color.menu.background

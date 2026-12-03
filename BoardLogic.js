@@ -136,11 +136,114 @@ function threadEntry(item) {
         entry.badge = "type /approve to run these";
         entry.plan = item.id + ":" + item.revision;
     }
+    // What an agent says along the way, as against what it hands you: shown folded.
+    entry.note = !ANSWERS[kind] && kind !== "task" && kind !== "steer" && kind !== "control"
+        && !(who === "dispatcher" && /^(Summary of the answers|Your message is saved)/.test(text));
     return entry;
 }
 
+var ANSWERS = { result: true, plan: true, blocked: true, handoff: true, answer: true, summary: true };
+
 function entryKey(entry) {
     return entry.createdAt + ":" + entry.kind + ":" + entry.who;
+}
+
+// The thread as shown: each run of working notes becomes one line that opens. `open` lists the
+// opened runs by the key of their first note.
+function threadRows(entries, open) {
+    var answered = entries.some(function (e) { return !e.note && e.kind !== "task" && e.kind !== "steer" && e.kind !== "control"; });
+    var spoken = -1;  // with nothing handed over yet, an agent's latest reply is the thing to read
+    if (!answered) entries.forEach(function (e, i) { if (e.note && e.kind === "reply" && e.who !== "dispatcher") spoken = i; });
+    var rows = [], run = [];
+    function flush() {
+        if (!run.length) return;
+        var key = entryKey(run[0]), shown = open.indexOf(key) >= 0;
+        rows.push({ kind: "notes", key: key, count: run.length, open: shown, who: "", badge: "", text: "", createdAt: run[0].createdAt });
+        if (shown) rows = rows.concat(run);
+        run = [];
+    }
+    entries.forEach(function (e, i) {
+        if (e.note && i !== spoken) { run.push(e); return; }
+        flush();
+        rows.push(i === spoken ? Object.assign({}, e, { note: false }) : e);
+    });
+    flush();
+    return rows;
+}
+
+// Where to start reading: the last thing handed over, else the end.
+function readFrom(rows) {
+    for (var i = rows.length - 1; i >= 0; i--) if (ANSWERS[rows[i].kind]) return i;
+    return -1;
+}
+
+function entryTitle(entry) {
+    var names = { result: "Answer", plan: "Plan", blocked: "Blocked", handoff: "Handed on", task: "Task",
+                  steer: "Message", control: "Control", answer: "Answer", summary: "Summary" };
+    if (entry.who === "dispatcher" && !entry.note) return /^Summary/.test(entry.text) ? "Summary" : "Notice";
+    return names[entry.kind] || entry.kind;
+}
+
+// Splits a wall of text where a reader would: before "(a)" style items, and every few sentences.
+function breakUp(line) {
+    if ((line.match(/\([a-h1-9]\) /g) || []).length > 1) line = line.replace(/\s+(\([a-h1-9]\) )/g, "\n$1");
+    return line.split("\n").map(function (part) {
+        if (part.length < 420) return part;
+        var sentences = part.split(/([.!?]) (?=[A-Z])/), out = "", length = 0;
+        for (var i = 0; i < sentences.length; i += 2) {
+            var sentence = sentences[i] + (sentences[i + 1] || "");
+            if (length > 280) { out += "\n\n"; length = 0; } else if (out) out += " ";
+            out += sentence;
+            length += sentence.length;
+        }
+        return out;
+    }).join("\n");
+}
+
+function escapeHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function inline(text) {  // text is already escaped
+    return text.split("`").map(function (part, i, all) {
+        if (i % 2 && i < all.length - 1) return "<code>" + part + "</code>";
+        return (i % 2 ? "`" : "") + part.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    }).join("");
+}
+
+// A little Markdown made readable. Everything is escaped first and only these few tags are added:
+// no links, images or HTML from an agent's text ever become markup.
+function richText(text) {
+    var blocks = [], para = [], code = null;
+    function flush() { if (para.length) blocks.push("<p>" + para.join("<br>") + "</p>"); para = []; }
+    function pre(lines) { blocks.push("<pre>" + escapeHtml(lines.join("\n")) + "</pre>"); }
+    String(text).split("\n").forEach(function (raw) {
+        if (/^\s*```/.test(raw)) {
+            if (code === null) { flush(); code = []; } else { pre(code); code = null; }
+            return;
+        }
+        if (code !== null) { code.push(raw); return; }
+        if (/^\s*\|.*\|\s*$/.test(raw)) { flush(); pre([raw]); return; }
+        if (!raw.trim()) { flush(); return; }
+        var heading = /^\s*#{1,6}\s+(.*)$/.exec(raw) || /^([A-Z][A-Z ,'()\/-]{5,70}):?$/.exec(raw);
+        if (heading) { flush(); blocks.push("<p><b>" + inline(escapeHtml(heading[1])) + "</b></p>"); return; }
+        var step = /^(\d+\. )?(Step \d+ of \d+ - [^.]+)\.\s+(.*)$/.exec(raw);
+        if (step) {
+            flush();
+            blocks.push("<p><b>" + escapeHtml((step[1] || "") + step[2]) + "</b></p>");
+            raw = step[3];
+        }
+        breakUp(raw).split("\n").forEach(function (line) {
+            if (!line) { flush(); return; }
+            var item = /^(\s*)([-*•]|\d+\.|\([a-h1-9]\))\s+(.*)$/.exec(line);
+            if (!item) { para.push(inline(escapeHtml(line))); return; }
+            var mark = item[2] === "-" || item[2] === "*" ? "•" : item[2];
+            para.push(new Array(item[1].length + 1).join("&nbsp;") + "&nbsp;&nbsp;" + mark + " " + inline(escapeHtml(item[3])));
+        });
+    });
+    if (code !== null) pre(code);
+    flush();
+    return blocks.join("");
 }
 
 // Turn what the user typed into a command description.

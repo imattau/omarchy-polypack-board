@@ -34,6 +34,10 @@ requests from Claude arrive as desktop notifications.
 
 Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so pasting never sends.
 
+A thread shows what you were handed (answers, plans, blocks) and your messages; an agent's notes along the way
+fold into a "working notes" line. Headings, lists and code are laid out; links and images are never rendered.
+Copy gives the original text.
+
 **New task** (button or `Ctrl+N`) makes a blank task, like a bare `/new`: your first message describes it.
 
 The text field has focus as soon as the board opens. **Settings** (button, `Ctrl+,` or `/settings`) covers the kill
