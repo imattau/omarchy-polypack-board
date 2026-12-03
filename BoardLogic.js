@@ -86,6 +86,10 @@ function threadEntry(item) {
     return entry;
 }
 
+function entryKey(entry) {
+    return entry.createdAt + ":" + entry.kind + ":" + entry.who;
+}
+
 // Turn what the user typed into a command description.
 // Plain text steers the selected task. Slash commands do everything else.
 function parseInput(input, hasSelection, agentNames) {
@@ -112,6 +116,8 @@ function parseInput(input, hasSelection, agentNames) {
         if (rest) return { type: "error", message: "Usage: /archive, or /archive done" };
         return hasSelection ? { type: "archive" } : { type: "error", message: "Select a task first (Up/Down)" };
     }
+    if (name === "archived") return { type: "archived" };
+    if (name === "restore") return hasSelection ? { type: "restore" } : { type: "error", message: "Select a task first (Up/Down)" };
     if (name === "agents") return { type: "agents" };
     if (name === "settings") return { type: "settings" };
     if (AGENT_ACTIONS[name]) {
@@ -122,9 +128,19 @@ function parseInput(input, hasSelection, agentNames) {
     return { type: "error", message: "Unknown command /" + name };
 }
 
+// The archive is for looking back: only these work while it is shown.
+function allowedInArchive(type) {
+    return ["restore", "archived", "settings", "agents", "error", "none"].indexOf(type) >= 0;
+}
+
 function needsConfirm(cmd) {
     return cmd.type === "kill" || cmd.type === "archive" || (cmd.type === "control" && !!CONFIRM[cmd.action])
         || (cmd.type === "agent" && cmd.action === "add");
+}
+
+function confirmPrompt(cmd) {
+    return (cmd.type === "archive" && cmd.name !== "done" ? "Click Confirm or press Enter again to " : "Press Enter again to ")
+        + describe(cmd) + ", Esc to abort";
 }
 
 function describe(cmd) {
@@ -148,6 +164,7 @@ function commandArgv(bin, project, cmd, taskId) {
     case "ask": return argv(bin, project, ["new", "--agent", cmd.agent, "--", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
     case "archive": return argv(bin, project, cmd.name === "done" ? ["archive", "--older-than", "0"] : ["archive", taskId]);
+    case "restore": return argv(bin, project, ["restore", taskId]);
     case "approve": return argv(bin, project, ["approve", taskId].concat(cmd.plan ? ["--plan", cmd.plan] : []));
     case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
     case "kill": return argv(bin, project, ["kill"]);
@@ -278,7 +295,7 @@ function listedAgents(agents) {
 }
 
 // ---- speaking to one agent ----
-var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "archive", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
+var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
 
 // Agents that can be spoken to: the ones the dispatcher may launch.
 function mentionable(agents) {

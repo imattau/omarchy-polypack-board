@@ -27,6 +27,7 @@ Item {
     property bool reachable: true
     property var tasks: []
     property var thread: []
+    property string copied: ""  // the entry just copied, so its button can say so
     property string activity: ""
     property bool showActivity: false  // the agent's raw output, folded behind one line
     property int tick: 0
@@ -35,6 +36,7 @@ Item {
     property bool listAgents: false
     property int selected: 0
     property string sortMode: "status"
+    property bool showArchive: false  // the list shows archived tasks instead
     property string wanted: ""  // a task to select once it is listed
     property alias input: prompt.text
     property bool showSettings: false
@@ -63,6 +65,8 @@ Item {
         pendingCommand = null;
         pendingChange = null;
         showSettings = false;
+        showArchive = false;
+        tasks = [];
         setMessage("", false);
         refresh();
         projectsProc.running = true;
@@ -119,7 +123,10 @@ Item {
     // ---- data ----
     function refresh() {
         nowSec = Date.now() / 1000;
-        if (!listProc.running) listProc.running = true;
+        if (!listProc.running) {
+            listProc.archived = showArchive;
+            listProc.running = true;
+        }
         refreshThread();
         if (showSettings) refreshSettings();
     }
@@ -130,6 +137,7 @@ Item {
             activityProc.running = true;
         }
         if (selectedId === "" || showProc.running) return;
+        showProc.taskId = selectedId;
         showProc.command = Logic.argv(bin, project, ["show", selectedId]);
         showProc.running = true;
     }
@@ -150,7 +158,10 @@ Item {
     function onShow(text) {
         var parsed = Logic.parseJson(text, null);
         if (!parsed) return;
-        thread = parsed.map(Logic.threadEntry);
+        var next = parsed.map(Logic.threadEntry);
+        // Rebuilding an unchanged thread every refresh would drop a text selection and the scroll position.
+        if (JSON.stringify(next) === JSON.stringify(thread)) return;
+        thread = next;
         threadView.positionViewAtEnd();
     }
     function onProjects(text) {
@@ -169,6 +180,26 @@ Item {
         for (var i = 0; i < tasks.length; i++) if (tasks[i].id === current) selected = i;
         refresh();
     }
+    function copyEntry(entry) {
+        if (copyProc.running) return;
+        copyProc.command = ["wl-copy", "--type", "text/plain", "--", entry.text];  // argv only, never a shell
+        copyProc.entry = Logic.entryKey(entry);
+        copyProc.running = true;
+    }
+    function viewArchive(value) {
+        showSettings = false;
+        showArchive = value;
+        pendingCommand = null;
+        wanted = "";
+        input = "";
+        tasks = [];
+        thread = [];
+        activity = "";
+        selected = 0;
+        setMessage("", false);
+        refresh();
+        focusPrompt();
+    }
     function switchProject(name) {
         if (name === project) return;
         project = name;
@@ -181,6 +212,7 @@ Item {
     }
     function select(index) {
         if (index < 0 || index >= tasks.length || index === selected) return;
+        if (pendingCommand && pendingCommand.type === "archive") { pendingCommand = null; setMessage("", false); }
         selected = index;
         wanted = "";
         thread = [];
@@ -192,6 +224,12 @@ Item {
     function run(command) {
         if (command.type === "error") { setMessage(command.message, true); return; }
         if (command.type === "none") return;
+        if (showArchive && !Logic.allowedInArchive(command.type)) {
+            setMessage("This is the archive. Restore the task, or press Ctrl+H to go back to the board.", true);
+            return;
+        }
+        if (command.type === "restore" && !showArchive) { setMessage("Open the archive first (Ctrl+H)", true); return; }
+        if (command.type === "archived") { viewArchive(!showArchive); return; }
         if (command.type === "settings") { openSettings(true); return; }
         if (command.type === "agents") {
             listAgents = true;
@@ -205,7 +243,7 @@ Item {
                 && pendingCommand.task === command.task
                 && pendingCommand.action === command.action && pendingCommand.name === command.name)) {
             pendingCommand = command;
-            setMessage("Press Enter again to " + Logic.describe(command) + ", Esc to abort", true);
+            setMessage(Logic.confirmPrompt(command), true);
             return;
         }
         pendingCommand = null;
@@ -242,14 +280,24 @@ Item {
     }
     Process {
         id: listProc
+        property bool archived: false
         // Last activity costs a lookup per task, so it is only asked for when sorting by it.
-        command: Logic.argv(root.bin, root.project, root.sortMode === "updated" ? ["list", "--activity"] : ["list"])
-        stdout: StdioCollector { onStreamFinished: root.onList(text) }
-        onExited: function (exitCode) { root.reachable = exitCode === 0; }
+        command: Logic.argv(root.bin, root.project, ["list"].concat(root.showArchive ? ["--archived"] : [],
+                                                                   root.sortMode === "updated" ? ["--activity"] : []))
+        // A listing started before switching between board and archive is out of date.
+        stdout: StdioCollector { onStreamFinished: if (listProc.archived === root.showArchive) root.onList(text) }
+        onExited: function (exitCode) {
+            root.reachable = exitCode === 0;
+            // The view was switched while this ran: list again now rather than at the next tick.
+            if (listProc.archived !== root.showArchive) Qt.callLater(root.refresh);
+        }
     }
     Process {
         id: showProc
-        stdout: StdioCollector { onStreamFinished: root.onShow(text) }
+        property string taskId: ""
+        // A thread asked for before the selection changed is not shown.
+        stdout: StdioCollector { onStreamFinished: if (showProc.taskId === root.selectedId) root.onShow(text) }
+        onExited: if (showProc.taskId !== root.selectedId) Qt.callLater(root.refreshThread)
     }
     Process {
         id: projectsProc
@@ -293,6 +341,15 @@ Item {
             }
         }
     }
+    Process {
+        id: copyProc
+        property string entry: ""
+        onExited: function (exitCode) {
+            if (exitCode === 0) { root.copied = entry; copiedTimer.restart(); }
+            else root.setMessage("Could not copy: is wl-clipboard installed?", true);
+        }
+    }
+    Timer { id: copiedTimer; interval: 2000; onTriggered: root.copied = "" }
     Process {
         id: pasteProc
         command: ["wl-paste", "--no-newline", "--type", "text"]
@@ -371,7 +428,7 @@ Item {
                     spacing: Style.spacing.xl  // Row children must not use anchors horizontally
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.showSettings ? "Settings" : "Polypack Board"
+                        text: root.showSettings ? "Settings" : root.showArchive ? "Archive" : "Polypack Board"
                         font.pixelSize: Style.font.heading
                         font.bold: true
                     }
@@ -397,6 +454,7 @@ Item {
                     }
                 }
                 Button {
+                    id: sortButton
                     visible: !root.showSettings
                     anchors { right: settingsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
                     text: "Sort: " + root.sortMode + "  Ctrl+S"
@@ -404,6 +462,16 @@ Item {
                     foreground: Commons.Color.menu.text
                     fontSize: Style.font.bodySmall
                     onClicked: { root.cycleSort(); root.focusPrompt(); }
+                }
+                Button {
+                    visible: !root.showSettings
+                    anchors { right: sortButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
+                    text: root.showArchive ? "Back to board  Ctrl+H" : "Archive  Ctrl+H"
+                    selected: root.showArchive
+                    bordered: true
+                    foreground: Commons.Color.menu.text
+                    fontSize: Style.font.bodySmall
+                    onClicked: root.viewArchive(!root.showArchive)
                 }
                 Button {
                     id: settingsButton
@@ -472,14 +540,19 @@ Item {
                         }
                         Button {
                             id: archiveButton
+                            // The first click of two: the button says that the next one does it.
+                            readonly property bool confirming: !!root.pendingCommand && root.pendingCommand.type === "archive"
+                                && root.pendingCommand.task === modelData.id
                             z: 1
                             visible: (current || rowMouse.containsMouse || hot) && status !== "claimed"
                             anchors { right: parent.right; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }
-                            text: "Archive"
+                            text: root.showArchive ? "Restore" : confirming ? "Confirm" : "Archive"
+                            selected: confirming
                             bordered: true
-                            foreground: current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+                            foreground: confirming ? Commons.Color.urgent
+                                : current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
                             fontSize: Style.font.caption
-                            onClicked: { root.select(index); root.run({ type: "archive" }); root.focusPrompt(); }
+                            onClicked: { root.select(index); root.run({ type: root.showArchive ? "restore" : "archive" }); root.focusPrompt(); }
                         }
                         Column {
                             id: taskColumn
@@ -511,7 +584,7 @@ Item {
                     Text {
                         visible: root.tasks.length === 0
                         anchors.centerIn: parent
-                        text: "No tasks yet.\nType /new <description> and press Enter."
+                        text: root.showArchive ? "Nothing archived." : "No tasks yet.\nType /new <description> and press Enter."
                         horizontalAlignment: Text.AlignHCenter
                         color: Commons.Color.menu.text
                         opacity: 0.6
@@ -540,9 +613,23 @@ Item {
                     spacing: Style.space(8)
                     model: root.thread
                     delegate: Rectangle {
+                        id: message
                         required property var modelData
+                        readonly property bool justCopied: root.copied === Logic.entryKey(modelData)
                         width: ListView.view.width
                         height: entry.implicitHeight + Style.space(18)
+                        HoverHandler { id: messageHover }
+                        Button {
+                            z: 1
+                            visible: messageHover.hovered || message.justCopied
+                            anchors { top: parent.top; right: parent.right; margins: Style.space(4) }
+                            text: message.justCopied ? "Copied" : "Copy"
+                            bordered: true
+                            background: Commons.Color.menu.background
+                            foreground: Commons.Color.menu.text
+                            fontSize: Style.font.caption
+                            onClicked: { root.copyEntry(message.modelData); root.focusPrompt(); }
+                        }
                         radius: Style.cornerRadius
                         color: Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
                         Rectangle {  // marks your own words and anything unverified
@@ -567,10 +654,20 @@ Item {
                                 font.pixelSize: Style.font.caption
                                 font.bold: true
                             }
-                            Label {
+                            TextEdit {  // read-only, so any part can be selected and copied with Ctrl+C
                                 width: parent.width
-                                wrapMode: Text.Wrap
-                                text: modelData.text  // agent-authored: Label is plain text only
+                                readOnly: true
+                                selectByMouse: true
+                                textFormat: TextEdit.PlainText  // agent-authored: never rendered as markup
+                                wrapMode: TextEdit.Wrap
+                                text: modelData.text
+                                color: Commons.Color.menu.text
+                                selectionColor: Commons.Color.accent
+                                selectedTextColor: Commons.Color.menu.background
+                                font.family: Style.font.menuFamily
+                                font.pixelSize: Style.font.body
+                                onActiveFocusChanged: if (!activeFocus) deselect()
+                                Keys.onEscapePressed: root.focusPrompt()
                             }
                         }
                     }
@@ -679,7 +776,8 @@ Item {
                     maximumLength: Logic.MAX_INPUT
                     foreground: Commons.Color.menu.text
                     font.family: Style.font.menuFamily
-                    placeholderText: Logic.isDraft(root.selectedTask) ? "Describe this task and press Enter to start it"
+                    placeholderText: root.showArchive ? "Archive: /restore brings the selected task back, Ctrl+H returns to the board"
+                        : Logic.isDraft(root.selectedTask) ? "Describe this task and press Enter to start it"
                         : root.selectedTask
                         ? "Steer “" + Logic.taskTitle(root.selectedTask).slice(0, 60) + "”, or type /new, /approve, /pause, /cancel"
                         : "/new <description>, or /new for a blank task"
@@ -691,6 +789,8 @@ Item {
                             if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
                             else if (root.input !== "") root.input = "";
                             else root.dismiss();
+                        } else if (ctrl && event.key === Qt.Key_H) {
+                            root.viewArchive(!root.showArchive);
                         } else if (ctrl && event.key === Qt.Key_S) {
                             root.cycleSort();
                         } else if (ctrl && event.key === Qt.Key_O) {

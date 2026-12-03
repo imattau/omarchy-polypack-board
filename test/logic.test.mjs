@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
+  commandArgv, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -233,4 +233,17 @@ test("archiving asks first and deletes nothing", () => {
   assert.equal(L.parseInput("/archive", false).type, "error");
   assert.deepEqual(L.completions("/archive ", [], []), []);
   assert.equal(L.complete("/archive do", L.completions("/archive do", [], [])[0]), "/archive done");
+});
+
+test("the archive only allows restoring", () => {
+  assert.deepEqual(L.commandArgv("b", "p", L.parseInput("/restore", true), "t1").slice(-2), ["restore", "t1"]);
+  assert.equal(L.parseInput("/archived", false).type, "archived");
+  for (const type of ["steer", "new", "ask", "control", "approve", "archive", "kill"]) assert.ok(!L.allowedInArchive(type));
+  assert.ok(L.allowedInArchive("restore"));
+});
+
+test("copy state is per message, and archive confirms by button", () => {
+  assert.notEqual(L.entryKey({ createdAt: 1, kind: "reply", who: "a" }), L.entryKey({ createdAt: 1, kind: "reply", who: "b" }));
+  assert.match(L.confirmPrompt({ type: "archive" }), /^Click Confirm/);
+  assert.match(L.confirmPrompt({ type: "archive", name: "done" }), /^Press Enter/);
 });

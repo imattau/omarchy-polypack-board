@@ -6,6 +6,8 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 - Left: every task on the board, with owner and lease time. `Ctrl+S` or the **Sort** button switches between status
   (claimed, blocked, open, paused, done), newest created, latest update, and last worked on.
 - Right: the selected task's whole thread (task, steers, acknowledgements, results), refreshed every 3 seconds.
+- Copying: hover a message for its **Copy** button, or select part of it with the mouse and press `Ctrl+C`
+  (`Esc` returns to the prompt).
 - Bottom: a prompt. Plain text **steers the selected task**. Slash commands do the rest.
 
 | Input | Effect |
@@ -18,6 +20,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `/pause` `/resume` | pause or reopen the selected task |
 | `/cancel` | cancel it (asks you to press Enter again) |
 | `/archive` | take the selected task and its thread off the board (also the row's **Archive** button); `/archive done` does every finished task. Nothing is deleted: they move to the project's archive. Asks to confirm. A task being worked on must be paused or cancelled first. Needs polypack-mcp 0.1.43 or later, as does sorting by latest update |
+| `/archived` | show the archive (also the **Archive** button or `Ctrl+H`); each row has **Restore**, or type `/restore`. A task that was waiting to run comes back paused, so `/resume` starts it. Shows at most 100 tasks. Needs polypack-mcp 0.1.44 or later |
 | `/kill` `/unkill` | stop or resume all agents and launching (`/kill` asks to confirm) |
 
 When Omarchy has an agent installed that the board does not use yet, a line above the prompt offers it.
