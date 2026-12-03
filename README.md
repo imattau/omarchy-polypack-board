@@ -12,6 +12,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `use exponential backoff` | signed human steer on the selected task |
 | `hello /claude` or `/claude hello` | create a task for that agent; `/` suggests agents and commands (and agents after `/add`, `/remove`, `/ignore`); Tab or Enter completes |
 | `/new <description>` | create a task (signed, so the dispatcher may launch it) |
+| `/new` | open a blank task and select it; your first message describes it and starts it, later ones steer it (needs polypack-mcp 0.1.41) |
 | `/approve` | approve an agent-proposed task |
 | `/pause` `/resume` | pause or reopen the selected task |
 | `/cancel` | cancel it (asks you to press Enter again) |
@@ -21,7 +22,7 @@ When Omarchy has an agent installed that the board does not use yet, a line abov
 `/add <agent>` (press Enter twice) connects it and lets the dispatcher launch it; `/ignore <agent>` hides the offer,
 `/remove <agent>` stops launching it, and `/agents` lists them. Needs polypack-mcp 0.1.35 or later.
 
-Background agents (Claude, Codex) open no window: their latest output shows under the task's thread, and permission
+Agents run in the background and open no window: their latest output shows under the task's thread, and permission
 requests from Claude arrive as desktop notifications.
 
 Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so pasting never sends.

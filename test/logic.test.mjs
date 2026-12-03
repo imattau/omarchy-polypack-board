@@ -10,6 +10,11 @@ const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLef
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
 
+test("blank and first-message titles", () => {
+  assert.equal(L.taskTitle({ content: "[task] x", metadata: { draft: true } }), "New task");
+  assert.equal(L.taskTitle({ content: "[task] x", metadata: { title: "fix sync" } }), "fix sync");
+});
+
 test("tasks sort by status, then priority, then age", () => {
   const sorted = L.sortTasks([task("done", 0, 1), task("open", 1, 5), task("claimed", 0, 9), task("open", 3, 7), task("open", 3, 2)]);
   assert.deepEqual(sorted.map(t => t.id), ["claimed9", "open2", "open7", "open5", "done1"]);
@@ -31,7 +36,8 @@ test("plain text steers the selected task; needs a selection", () => {
 
 test("slash commands", () => {
   assert.deepEqual(L.parseInput("/new add retry to sync", false), { type: "new", text: "add retry to sync" });
-  assert.equal(L.parseInput("/new", false).type, "error");
+  assert.deepEqual(L.parseInput("/new", false), { type: "new", text: "" });
+  assert.deepEqual(L.commandArgv("b", "p", L.parseInput("/new", false), "").slice(-1), ["new"]);
   assert.deepEqual(L.parseInput("/pause", true), { type: "control", action: "pause" });
   assert.deepEqual(L.parseInput("/Cancel", true), { type: "control", action: "cancel" });
   assert.equal(L.parseInput("/cancel", false).type, "error");

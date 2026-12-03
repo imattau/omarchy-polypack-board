@@ -31,6 +31,7 @@ Item {
     property var agents: []
     property bool listAgents: false
     property int selected: 0
+    property string wanted: ""  // a task to select once it is listed
     property alias input: prompt.text
     property bool showSettings: false
     property var settings: null
@@ -129,11 +130,13 @@ Item {
     }
     function onList(text) {
         var previous = selectedId;
+        var target = wanted !== "" ? wanted : previous;
         var parsed = Logic.parseJson(text, null);
         if (!parsed) return;
         tasks = Logic.sortTasks(parsed);
         var keep = -1;
-        for (var i = 0; i < tasks.length; i++) if (tasks[i].id === previous) keep = i;
+        for (var i = 0; i < tasks.length; i++) if (tasks[i].id === target) keep = i;
+        if (keep >= 0) wanted = "";
         selected = keep >= 0 ? keep : Math.min(selected, Math.max(0, tasks.length - 1));
         if (selectedId !== previous) thread = [];
         activity = "";
@@ -160,11 +163,13 @@ Item {
         thread = [];
         activity = "";
         selected = 0;
+        wanted = "";
         refresh();
     }
     function select(index) {
         if (index < 0 || index >= tasks.length || index === selected) return;
         selected = index;
+        wanted = "";
         thread = [];
         activity = "";
         refreshThread();
@@ -193,6 +198,7 @@ Item {
             command.plan = Logic.shownPlan(thread);
         var argv = Logic.commandArgv(bin, project, command, selectedId);
         if (!argv || actionProc.running) return;
+        actionProc.blank = command.type === "new" && !command.text;
         actionProc.command = argv;
         actionProc.running = true;
         input = "";
@@ -278,10 +284,14 @@ Item {
     }
     Process {
         id: actionProc
+        property bool blank: false
+        stdout: StdioCollector { id: actionOut; waitForEnd: true }
         stderr: StdioCollector { id: actionErr; waitForEnd: true }
         onExited: function (exitCode) {
             if (exitCode === 0) {
-                root.setMessage("Sent", false);
+                var made = actionProc.blank ? Logic.parseJson(actionOut.text, null) : null;
+                if (made && made.id) root.wanted = made.id;
+                root.setMessage(made ? "Blank task: your first message describes it and starts it" : "Sent", false);
                 projectsProc.running = true;
                 agentsProc.running = true;
                 root.refresh();
@@ -444,7 +454,7 @@ Item {
                             Label {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: status
+                                text: (Logic.isDraft(modelData) ? "blank" : status)
                                       + (Logic.taskOwner(modelData) !== "" ? " · " + Logic.taskOwner(modelData) : "")
                                       + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? " · " + Logic.leaseLeft(root.nowSec, modelData) : "")
                                       + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
@@ -600,9 +610,10 @@ Item {
                     maximumLength: Logic.MAX_INPUT
                     foreground: Commons.Color.menu.text
                     font.family: Style.font.menuFamily
-                    placeholderText: root.selectedTask
+                    placeholderText: Logic.isDraft(root.selectedTask) ? "Describe this task and press Enter to start it"
+                        : root.selectedTask
                         ? "Steer “" + Logic.taskTitle(root.selectedTask).slice(0, 60) + "”, or type /new, /approve, /pause, /cancel"
-                        : "/new <description>"
+                        : "/new <description>, or /new for a blank task"
                     onTextEdited: if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
                     Keys.priority: Keys.BeforeItem
                     Keys.onPressed: function (event) {

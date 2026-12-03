@@ -30,7 +30,14 @@ function relTime(nowSec, ts) {
     return Math.floor(d / 86400) + "d";
 }
 
+// A blank task, made with a bare /new, until its first message describes it.
+function isDraft(task) {
+    return !!(task && task.metadata && task.metadata.draft);
+}
+
 function taskTitle(task) {
+    if (isDraft(task)) return "New task";
+    if (task.metadata && task.metadata.title) return String(task.metadata.title);
     return String(task.content).replace(/^\[task\]\s*/, "");
 }
 
@@ -78,7 +85,7 @@ function parseInput(input, hasSelection, agentNames) {
     if (!m) return { type: "error", message: "Unknown command" };
     var name = m[1].toLowerCase(), rest = m[2].trim();
     if (name === "new") {
-        return rest ? { type: "new", text: rest } : { type: "error", message: "Usage: /new <task description>" };
+        return { type: "new", text: rest };
     }
     if (CONTROLS[name] || name === "approve") {
         if (!hasSelection) return { type: "error", message: "Select a task first (Up/Down)" };
@@ -114,7 +121,7 @@ function argv(bin, project, args) {
 function commandArgv(bin, project, cmd, taskId) {
     switch (cmd.type) {
     case "steer": return argv(bin, project, ["steer", taskId, cmd.text]);
-    case "new": return argv(bin, project, ["new", cmd.text]);
+    case "new": return argv(bin, project, cmd.text ? ["new", "--", cmd.text] : ["new"]);
     case "ask": return argv(bin, project, ["new", "--agent", cmd.agent, "--", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
     case "approve": return argv(bin, project, ["approve", taskId].concat(cmd.plan ? ["--plan", cmd.plan] : []));
