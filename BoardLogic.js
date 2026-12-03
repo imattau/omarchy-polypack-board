@@ -12,8 +12,24 @@ function statusRank(status) {
     return i < 0 ? STATUS_ORDER.length : i;
 }
 
-function sortTasks(tasks) {
+var SORTS = ["status", "created", "updated", "worked"];
+
+function nextSort(current) {
+    return SORTS[(SORTS.indexOf(current) + 1) % SORTS.length];
+}
+
+// When an agent last had the task: now if one has it, 0 if none ever did.
+function workedAt(task) {
+    if (task.metadata.status === "claimed") return Number.MAX_VALUE;
+    return task.metadata.claimed_at || 0;
+}
+
+// "status" (the default) groups by status; the others put the newest first.
+function sortTasks(tasks, mode) {
     return tasks.slice().sort(function (a, b) {
+        if (mode === "created") return b.createdAt - a.createdAt;
+        if (mode === "updated") return (b.activeAt || b.createdAt) - (a.activeAt || a.createdAt);
+        if (mode === "worked") return (workedAt(b) - workedAt(a)) || (b.createdAt - a.createdAt);
         var ra = statusRank(a.metadata.status), rb = statusRank(b.metadata.status);
         if (ra !== rb) return ra - rb;
         var pa = a.metadata.priority || 0, pb = b.metadata.priority || 0;
@@ -91,6 +107,11 @@ function parseInput(input, hasSelection, agentNames) {
         if (!hasSelection) return { type: "error", message: "Select a task first (Up/Down)" };
         return CONTROLS[name] ? { type: "control", action: name } : { type: "approve" };
     }
+    if (name === "archive") {
+        if (rest.toLowerCase() === "done") return { type: "archive", name: "done" };
+        if (rest) return { type: "error", message: "Usage: /archive, or /archive done" };
+        return hasSelection ? { type: "archive" } : { type: "error", message: "Select a task first (Up/Down)" };
+    }
     if (name === "agents") return { type: "agents" };
     if (name === "settings") return { type: "settings" };
     if (AGENT_ACTIONS[name]) {
@@ -102,12 +123,14 @@ function parseInput(input, hasSelection, agentNames) {
 }
 
 function needsConfirm(cmd) {
-    return cmd.type === "kill" || (cmd.type === "control" && !!CONFIRM[cmd.action])
+    return cmd.type === "kill" || cmd.type === "archive" || (cmd.type === "control" && !!CONFIRM[cmd.action])
         || (cmd.type === "agent" && cmd.action === "add");
 }
 
 function describe(cmd) {
     if (cmd.type === "kill") return "stop ALL agents and launching";
+    if (cmd.type === "archive") return cmd.name === "done" ? "archive every finished task (nothing is deleted)"
+                                                         : "archive the selected task (nothing is deleted)";
     if (cmd.type === "agent") return "connect " + cmd.name + " and let the dispatcher launch it";
     if (cmd.type === "control") return cmd.action + " the selected task";
     return cmd.type;
@@ -124,6 +147,7 @@ function commandArgv(bin, project, cmd, taskId) {
     case "new": return argv(bin, project, cmd.text ? ["new", "--", cmd.text] : ["new"]);
     case "ask": return argv(bin, project, ["new", "--agent", cmd.agent, "--", cmd.text]);
     case "control": return argv(bin, project, [cmd.action, taskId]);
+    case "archive": return argv(bin, project, cmd.name === "done" ? ["archive", "--older-than", "0"] : ["archive", taskId]);
     case "approve": return argv(bin, project, ["approve", taskId].concat(cmd.plan ? ["--plan", cmd.plan] : []));
     case "agent": return argv(bin, project, ["agents", cmd.action, cmd.name]);
     case "kill": return argv(bin, project, ["kill"]);
@@ -147,6 +171,23 @@ function agentSummary(agents) {
 
 function activityText(lines, limit) {
     return Array.isArray(lines) ? lines.slice(-limit).join("\n") : "";
+}
+
+// What the agent is doing now: its latest tool call, "" before the first one.
+function currentStep(activity) {
+    var lines = String(activity).split("\n");
+    for (var i = lines.length - 1; i >= 0; i--) if (lines[i].indexOf("> ") === 0) return lines[i].slice(2).trim();
+    return "";
+}
+
+// The one line shown in place of the agent's raw output.
+function activityLine(task, activity, expanded, tick) {
+    var hint = expanded ? "▾ " : "▸ ";
+    if (!task || task.metadata.status !== "claimed") return activity === "" ? "" : hint + "Activity";
+    var step = currentStep(activity);
+    // Long paths keep their last two parts, where the file name is.
+    step = step.replace(/\/(?:[^\/\s]+\/)+([^\/\s]+\/[^\/\s]+)/g, "…/$1");
+    return hint + "Thinking" + [".  ", ".. ", "..."][tick % 3] + (step ? "  " + step : "");
 }
 
 function parseJson(text, fallback) {
@@ -237,7 +278,7 @@ function listedAgents(agents) {
 }
 
 // ---- speaking to one agent ----
-var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
+var COMMANDS = ["new", "approve", "pause", "resume", "cancel", "archive", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
 
 // Agents that can be spoken to: the ones the dispatcher may launch.
 function mentionable(agents) {
@@ -265,6 +306,7 @@ function mention(text, names) {
 
 // Agents that make sense as the argument of /add, /remove and /ignore.
 function argumentChoices(command, agents) {
+    if (command === "archive") return ["done"];
     return agents.filter(function (a) {
         if (command === "remove") return a.enabled;
         var open = a.listed && a.supported && !a.enabled;
@@ -274,12 +316,13 @@ function argumentChoices(command, agents) {
 }
 
 function isArgument(input) {
-    return /^\s*\/(add|remove|ignore)\s+[\w.-]*$/i.test(input);
+    return /^\s*\/(add|remove|ignore)\s+[\w.-]*$/i.test(input) || /^\s*\/archive\s+d[\w]*$/i.test(input);
 }
 
 // Suggestions for the "/word" or command argument being typed at the end of the input.
 function completions(input, names, agents) {
-    var arg = /^\s*\/(add|remove|ignore)\s+([\w.-]*)$/i.exec(input);
+    // "/archive " alone means the selected task, so "done" is only suggested once it is being typed.
+    var arg = /^\s*\/(add|remove|ignore)\s+([\w.-]*)$/i.exec(input) || /^\s*\/(archive)\s+(d\w*)$/i.exec(input);
     var typed, pool;
     if (arg) {
         typed = arg[2].toLowerCase();

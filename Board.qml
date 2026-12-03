@@ -28,9 +28,13 @@ Item {
     property var tasks: []
     property var thread: []
     property string activity: ""
+    property bool showActivity: false  // the agent's raw output, folded behind one line
+    property int tick: 0
+    readonly property string activityStatus: Logic.activityLine(selectedTask, activity, showActivity, tick)
     property var agents: []
     property bool listAgents: false
     property int selected: 0
+    property string sortMode: "status"
     property string wanted: ""  // a task to select once it is listed
     property alias input: prompt.text
     property bool showSettings: false
@@ -48,6 +52,7 @@ Item {
 
     readonly property var selectedTask: (selected >= 0 && selected < tasks.length) ? tasks[selected] : null
     readonly property string selectedId: selectedTask ? selectedTask.id : ""
+    onSelectedIdChanged: showActivity = false
 
     // ---- open / close, same contract as the first-party overlays ----
     function open(payloadJson) {
@@ -133,7 +138,7 @@ Item {
         var target = wanted !== "" ? wanted : previous;
         var parsed = Logic.parseJson(text, null);
         if (!parsed) return;
-        tasks = Logic.sortTasks(parsed);
+        tasks = Logic.sortTasks(parsed, sortMode);
         var keep = -1;
         for (var i = 0; i < tasks.length; i++) if (tasks[i].id === target) keep = i;
         if (keep >= 0) wanted = "";
@@ -155,6 +160,14 @@ Item {
         killed = parsed.kill === true;
         if (projects.length && projects.indexOf(project) < 0 && !Quickshell.env("POLYPACK_BOARD_PROJECT"))
             switchProject(projects[0]);
+    }
+    function cycleSort() {
+        var current = selectedId;
+        sortMode = Logic.nextSort(sortMode);
+        viewFile.setText(JSON.stringify({ sort: sortMode }) + "\n");
+        tasks = Logic.sortTasks(tasks, sortMode);
+        for (var i = 0; i < tasks.length; i++) if (tasks[i].id === current) selected = i;
+        refresh();
     }
     function switchProject(name) {
         if (name === project) return;
@@ -187,7 +200,9 @@ Item {
             agentsProc.running = true;
             return;
         }
+        if (command.type === "archive") command.task = command.name === "done" ? "" : selectedId;
         if (Logic.needsConfirm(command) && !(pendingCommand && pendingCommand.type === command.type
+                && pendingCommand.task === command.task
                 && pendingCommand.action === command.action && pendingCommand.name === command.name)) {
             pendingCommand = command;
             setMessage("Press Enter again to " + Logic.describe(command) + ", Esc to abort", true);
@@ -216,9 +231,19 @@ Item {
         run(Logic.parseInput(text, selectedTask !== null, agentNames));
     }
 
+    FileView {  // remembers how you like the task list
+        id: viewFile
+        path: Quickshell.env("HOME") + "/.local/state/polypack-board/view.json"
+        printErrors: false
+        onLoaded: {
+            var saved = Logic.parseJson(text(), {});
+            if (Logic.SORTS.indexOf(saved.sort) >= 0) root.sortMode = saved.sort;
+        }
+    }
     Process {
         id: listProc
-        command: Logic.argv(root.bin, root.project, ["list"])
+        // Last activity costs a lookup per task, so it is only asked for when sorting by it.
+        command: Logic.argv(root.bin, root.project, root.sortMode === "updated" ? ["list", "--activity"] : ["list"])
         stdout: StdioCollector { onStreamFinished: root.onList(text) }
         onExited: function (exitCode) { root.reachable = exitCode === 0; }
     }
@@ -309,6 +334,13 @@ Item {
         onTriggered: root.refresh()
     }
 
+    Timer {
+        interval: 500
+        repeat: true
+        running: root.opened && root.selectedTask !== null && root.selectedTask.metadata.status === "claimed"
+        onTriggered: root.tick += 1
+    }
+
     // ---- view ----
     // An ordinary window, so the compositor can move, tile or float it and send it to any workspace.
     FloatingWindow {
@@ -363,6 +395,15 @@ Item {
                         color: Commons.Color.urgent
                         font.bold: true
                     }
+                }
+                Button {
+                    visible: !root.showSettings
+                    anchors { right: settingsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
+                    text: "Sort: " + root.sortMode + "  Ctrl+S"
+                    bordered: true
+                    foreground: Commons.Color.menu.text
+                    fontSize: Style.font.bodySmall
+                    onClicked: { root.cycleSort(); root.focusPrompt(); }
                 }
                 Button {
                     id: settingsButton
@@ -429,10 +470,22 @@ Item {
                             border.color: current ? Commons.Color.menu.selectedText : tone
                             opacity: finished ? 0.4 : 1
                         }
+                        Button {
+                            id: archiveButton
+                            z: 1
+                            visible: (current || rowMouse.containsMouse || hot) && status !== "claimed"
+                            anchors { right: parent.right; rightMargin: Style.space(8); verticalCenter: parent.verticalCenter }
+                            text: "Archive"
+                            bordered: true
+                            foreground: current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+                            fontSize: Style.font.caption
+                            onClicked: { root.select(index); root.run({ type: "archive" }); root.focusPrompt(); }
+                        }
                         Column {
                             id: taskColumn
                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
-                                      leftMargin: Style.space(28); rightMargin: Style.space(10) }
+                                      leftMargin: Style.space(28)
+                                      rightMargin: archiveButton.visible ? archiveButton.width + Style.space(16) : Style.space(10) }
                             spacing: Style.space(3)
                             Label {
                                 width: parent.width
@@ -480,7 +533,9 @@ Item {
                     id: threadView
                     x: divider.x + Style.space(10)
                     width: body.width - x
-                    height: body.height - (activityBox.visible ? activityBox.height + Style.space(8) : 0)
+                    height: body.height - (activityRow.visible ? activityRow.height + Style.space(8) : 0)
+                            - (activityBox.visible ? activityBox.height + Style.space(8) : 0)
+                    onHeightChanged: if (root.selectedTask && root.selectedTask.metadata.status === "claimed") positionViewAtEnd()
                     clip: true
                     spacing: Style.space(8)
                     model: root.thread
@@ -530,10 +585,33 @@ Item {
                     }
                 }
 
-                // Latest output of the selected task's background agent
+                // One line for what the selected task's agent is doing; click or Ctrl+O for its output
+                Text {
+                    id: activityRow
+                    visible: text !== ""
+                    x: threadView.x
+                    width: threadView.width
+                    anchors { bottom: activityBox.visible ? activityBox.top : parent.bottom
+                              bottomMargin: activityBox.visible ? Style.space(8) : 0 }
+                    textFormat: Text.PlainText  // agent output is data
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    text: root.activityStatus
+                    color: root.selectedTask && root.selectedTask.metadata.status === "claimed"
+                           ? Commons.Color.accent : Commons.Color.menu.text
+                    opacity: 0.85
+                    font.family: Style.font.menuFamily
+                    font.pixelSize: Style.font.bodySmall
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { root.showActivity = !root.showActivity; root.focusPrompt(); }
+                    }
+                }
+
                 Rectangle {
                     id: activityBox
-                    visible: root.activity !== ""
+                    visible: root.showActivity && root.activity !== ""
                     x: threadView.x
                     width: threadView.width
                     height: Math.min(activityLabel.implicitHeight + Style.space(12), Math.round(body.height * 0.4))
@@ -613,6 +691,10 @@ Item {
                             if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
                             else if (root.input !== "") root.input = "";
                             else root.dismiss();
+                        } else if (ctrl && event.key === Qt.Key_S) {
+                            root.cycleSort();
+                        } else if (ctrl && event.key === Qt.Key_O) {
+                            root.showActivity = !root.showActivity;
                         } else if (ctrl && event.key === Qt.Key_Comma) {
                             root.openSettings(true);
                         } else if ((ctrl && event.key === Qt.Key_V)   // also what Omarchy's Super+V sends
@@ -650,7 +732,7 @@ Item {
                     text: root.message !== "" ? root.message
                           : root.showSettings ? "Tab move   Space/Enter press   Esc back"
                           : root.suggestions.length ? "Tab/Enter complete   Up/Down choose"
-                          : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+, settings   Esc clear/close"
+                          : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+O activity   Ctrl+, settings   Esc clear/close"
                     color: root.messageIsError ? Commons.Color.urgent : Commons.Color.menu.text
                     opacity: root.message !== "" ? 1.0 : 0.5
                     font.family: Style.font.menuFamily

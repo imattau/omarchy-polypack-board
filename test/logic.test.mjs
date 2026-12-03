@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
+  commandArgv, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -201,4 +201,36 @@ test("a plan is shown from its steps and approved by id and revision", () => {
   assert.equal(L.shownPlan([entry]), "p:2");
   assert.equal(L.shownPlan([]), "");
   assert.deepEqual(L.commandArgv("b", "p", { type: "approve", plan: "p:2" }, "t").slice(-4), ["approve", "t", "--plan", "p:2"]);
+});
+
+test("agent output folds into one line", () => {
+  const busy = { metadata: { status: "claimed" } };
+  assert.equal(L.activityLine(busy, "", false, 0), "▸ Thinking.  ");
+  assert.equal(L.activityLine(busy, "> shell: ls\nsome words\n> read: a.py\nmore", false, 2), "▸ Thinking...  read: a.py");
+  assert.equal(L.activityLine(busy, "> read: /home/x/lib/board/core.py", false, 2), "▸ Thinking...  read: …/board/core.py");
+  assert.equal(L.activityLine({ metadata: { status: "done" } }, "x", true, 0), "▾ Activity");
+  assert.equal(L.activityLine({ metadata: { status: "done" } }, "", false, 0), "");
+  assert.equal(L.activityLine(null, "", false, 0), "");
+});
+
+test("tasks sort by creation, update and last work", () => {
+  const a = { ...task("done", 0, 1, { claimed_at: 50 }), activeAt: 60 };
+  const b = { ...task("open", 0, 3), activeAt: 4 };
+  const c = { ...task("claimed", 0, 2, { claimed_at: 10 }), activeAt: 90 };
+  const ids = (mode) => L.sortTasks([a, b, c], mode).map((t) => t.createdAt);
+  assert.deepEqual(ids("status"), [2, 3, 1]);
+  assert.deepEqual(ids("created"), [3, 2, 1]);
+  assert.deepEqual(ids("updated"), [2, 1, 3]);
+  assert.deepEqual(ids("worked"), [2, 1, 3]);
+  assert.equal(L.nextSort("worked"), "status");
+});
+
+test("archiving asks first and deletes nothing", () => {
+  const one = L.parseInput("/archive", true), all = L.parseInput("/archive done", false);
+  assert.ok(L.needsConfirm(one) && L.needsConfirm(all));
+  assert.deepEqual(L.commandArgv("b", "p", one, "t1").slice(-2), ["archive", "t1"]);
+  assert.deepEqual(L.commandArgv("b", "p", all, "t1").slice(-3), ["archive", "--older-than", "0"]);
+  assert.equal(L.parseInput("/archive", false).type, "error");
+  assert.deepEqual(L.completions("/archive ", [], []), []);
+  assert.equal(L.complete("/archive do", L.completions("/archive do", [], [])[0]), "/archive done");
 });

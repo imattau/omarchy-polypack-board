@@ -3,7 +3,8 @@
 An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch AI agents coordinate through
 [polypack-mcp](https://github.com/imattau/polypack-mcp) and steer any task thread by typing.
 
-- Left: every task on the board, grouped by status (claimed, blocked, open, paused, done), with owner and lease time.
+- Left: every task on the board, with owner and lease time. `Ctrl+S` or the **Sort** button switches between status
+  (claimed, blocked, open, paused, done), newest created, latest update, and last worked on.
 - Right: the selected task's whole thread (task, steers, acknowledgements, results), refreshed every 3 seconds.
 - Bottom: a prompt. Plain text **steers the selected task**. Slash commands do the rest.
 
@@ -16,13 +17,15 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `/approve` | approve an agent-proposed task |
 | `/pause` `/resume` | pause or reopen the selected task |
 | `/cancel` | cancel it (asks you to press Enter again) |
+| `/archive` | take the selected task and its thread off the board (also the row's **Archive** button); `/archive done` does every finished task. Nothing is deleted: they move to the project's archive. Asks to confirm. A task being worked on must be paused or cancelled first. Needs polypack-mcp 0.1.43 or later, as does sorting by latest update |
 | `/kill` `/unkill` | stop or resume all agents and launching (`/kill` asks to confirm) |
 
 When Omarchy has an agent installed that the board does not use yet, a line above the prompt offers it.
 `/add <agent>` (press Enter twice) connects it and lets the dispatcher launch it; `/ignore <agent>` hides the offer,
 `/remove <agent>` stops launching it, and `/agents` lists them. Needs polypack-mcp 0.1.35 or later.
 
-Agents run in the background and open no window: their latest output shows under the task's thread, and permission
+Agents run in the background and open no window: a **Thinking...** line under the thread shows what the agent is doing
+(click it or press `Ctrl+O` for its latest output), and permission
 requests from Claude arrive as desktop notifications.
 
 Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so pasting never sends.
