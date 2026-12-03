@@ -51,7 +51,7 @@ function threadEntry(item) {
     var who = meta.agent || meta.author || "";
     var badge = "";
     if (kind === "steer" || kind === "control") badge = item.verified ? "you" : "UNVERIFIED";
-    var text = String(item.content).replace(/^\[(steer|control)\]\s*/, "");
+    var text = String(item.content).replace(/^\[(steer|control|task)\]\s*/, "");
     return { kind: kind, who: who, badge: badge, text: text, verified: item.verified === true, createdAt: item.createdAt };
 }
 
@@ -75,6 +75,7 @@ function parseInput(input, hasSelection) {
         return CONTROLS[name] ? { type: "control", action: name } : { type: "approve" };
     }
     if (name === "agents") return { type: "agents" };
+    if (name === "settings") return { type: "settings" };
     if (AGENT_ACTIONS[name]) {
         return /^[a-z0-9][\w.-]*$/i.test(rest) ? { type: "agent", action: name, name: rest.toLowerCase() }
                                                : { type: "error", message: "Usage: /" + name + " <agent>" };
@@ -158,4 +159,61 @@ function editInput(current, key, text, ctrl) {
     if (key === "backspace") return current.slice(0, -1);
     if (!ctrl && text && text.length === 1 && text.charCodeAt(0) >= 32 && text.charCodeAt(0) !== 127) return current + text;
     return null;
+}
+
+// ---- settings screen ----
+function settingArgv(bin, project, key, value) {
+    return argv(bin, project, ["settings", key, String(value)]);
+}
+
+function agentArgv(bin, project, action, agent) {
+    var args = ["agents", action, agent.name];
+    // Only reached after the user confirms the warning for an agent that never asks permission.
+    if (action === "add" && agent.unguarded) args.push("--no-permission-prompts");
+    return argv(bin, project, args);
+}
+
+function agentState(a) {
+    if (a.enabled) return "enabled";
+    if (!a.supported) return "not supported yet";
+    if (!a.installed) return "not installed";
+    if (a.ignored) return "hidden";
+    return "available";
+}
+
+function agentActions(a) {
+    if (a.enabled) return ["remove"];
+    if (!a.supported || !a.installed) return [];
+    return a.ignored || a.unguarded ? ["add"] : ["add", "ignore"];
+}
+
+// The warning to confirm before a change, or "" for changes that need none.
+function confirmText(key, value, agent) {
+    if (key === "add") return agent.unguarded
+        ? agent.name + " has NO permission prompts: tasks will run commands without asking."
+        : "Connect " + agent.name + " and let the dispatcher launch it.";
+    if (key === "remove") return "Stop launching " + agent.name + ".";
+    if (key === "semantic" && value === "on") return "Downloads a local model (about 2 GB) and restarts polypack.";
+    if (key === "semantic") return "Turn semantic search off and restart polypack.";
+    if (key === "librarian" && value === "on") return "A daily librarian task will run WITHOUT waiting for your approval.";
+    if (key === "kill" && value === "on") return "Stop ALL agents and launching.";
+    return "";
+}
+
+function step(value, delta, low, high) {
+    return Math.min(high, Math.max(low, value + delta));
+}
+
+// Insert clipboard text over the selection [start, end) of a one-line field.
+function insertPaste(current, start, end, clip) {
+    var head = current.slice(0, start), tail = current.slice(end);
+    var joined = pasteInput(head, clip);
+    var room = Math.max(0, MAX_INPUT - head.length - tail.length);
+    var piece = joined.slice(head.length, head.length + room);
+    return { text: head + piece + tail, cursor: head.length + piece.length };
+}
+
+// Only what Omarchy itself reports as added (polypack-board marks it "listed").
+function listedAgents(agents) {
+    return agents.filter(function (a) { return a.listed === true; });
 }

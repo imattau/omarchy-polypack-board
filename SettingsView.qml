@@ -1,0 +1,151 @@
+import QtQuick
+import qs.Commons
+import qs.Commons as Commons
+import "BoardLogic.js" as Logic
+
+// What would otherwise take `polypack-board` commands or editing the dispatcher config.
+FocusScope {
+    id: view
+    property var board: null
+    readonly property var data_: board && board.settings ? board.settings : null
+    readonly property var dispatcher: data_ ? data_.dispatcher : null
+    readonly property var semantic: data_ ? data_.semantic : { state: "unknown", detail: "" }
+    readonly property bool librarianOn: dispatcher ? dispatcher.librarian_hours > 0 : false
+
+    function takeFocus() { view.forceActiveFocus(); killButton.forceActiveFocus(); }
+    function pending(id) { return board && board.pendingChange === id; }
+
+    Keys.onPressed: function (event) {
+        if (event.key !== Qt.Key_Escape) return;
+        if (board.pendingChange) { board.pendingChange = null; board.setMessage("", false); }
+        else board.openSettings(false);
+        event.accepted = true;
+    }
+
+    Label {
+        anchors.centerIn: parent
+        visible: !view.data_
+        text: view.board && view.board.settingsError !== "" ? view.board.settingsError : "Loading settings..."
+        opacity: 0.7
+    }
+
+    Row {
+        anchors.fill: parent
+        visible: !!view.data_
+        spacing: Style.space(14)
+
+        Flickable {
+            width: Math.round((view.width - Style.space(14)) / 2)
+            height: view.height
+            clip: true
+            contentHeight: general.implicitHeight
+            Column {
+                id: general
+                width: parent.width
+                spacing: Style.spacing.md
+
+                Label { text: "Safety"; font.bold: true; color: Commons.Color.accent }
+                SettingRow {
+                    title: "Kill switch"
+                    detail: view.board && view.board.killed ? "On: nothing is launched" : "Off: approved tasks are launched"
+                    urgent: view.board ? view.board.killed : false
+                    SettingButton {
+                        id: killButton
+                        text: view.pending("kill") ? "Confirm" : view.board && view.board.killed ? "Turn off" : "Turn on"
+                        onClicked: view.board.change("kill", "kill", view.board.killed ? "off" : "on")
+                    }
+                }
+
+                Label { text: "Dispatcher"; font.bold: true; color: Commons.Color.accent; topPadding: Style.space(6) }
+                SettingRow {
+                    title: "Choosing an agent"
+                    detail: "Pace: most spare usage first. Rotate: take turns."
+                    Repeater {
+                        model: ["pace", "rotate"]
+                        delegate: SettingButton {
+                            required property var modelData
+                            text: modelData
+                            selected: view.dispatcher ? view.dispatcher.routing === modelData : false
+                            onClicked: view.board.change("routing", "routing", modelData)
+                        }
+                    }
+                }
+                Repeater {
+                    model: [{ key: "max_concurrent", title: "Agents at once", low: 1, high: 8 },
+                            { key: "max_launches_per_hour", title: "Launches per hour", low: 1, high: 60 }]
+                    delegate: SettingRow {
+                        id: limit
+                        required property var modelData
+                        readonly property int value: view.dispatcher ? view.dispatcher[modelData.key] : 0
+                        title: modelData.title
+                        SettingButton {
+                            text: "−"
+                            onClicked: view.board.change(limit.modelData.key, limit.modelData.key,
+                                Logic.step(limit.value, -1, limit.modelData.low, limit.modelData.high))
+                        }
+                        Label { text: String(limit.value); width: Style.space(24); horizontalAlignment: Text.AlignHCenter
+                                anchors.verticalCenter: parent.verticalCenter }
+                        SettingButton {
+                            text: "+"
+                            onClicked: view.board.change(limit.modelData.key, limit.modelData.key,
+                                Logic.step(limit.value, 1, limit.modelData.low, limit.modelData.high))
+                        }
+                    }
+                }
+
+                Label { text: "Memory"; font.bold: true; color: Commons.Color.accent; topPadding: Style.space(6) }
+                SettingRow {
+                    title: "Semantic search: " + view.semantic.state
+                    detail: view.semantic.detail
+                    urgent: view.semantic.state === "failed"
+                    SettingButton {
+                        visible: view.semantic.state !== "installing"
+                        text: view.pending("semantic") ? "Confirm" : view.semantic.state === "on" ? "Turn off" : "Set up"
+                        onClicked: view.board.change("semantic", "semantic", view.semantic.state === "on" ? "off" : "on")
+                    }
+                }
+                SettingRow {
+                    title: "Daily librarian: " + (view.librarianOn ? "on" : "off")
+                    detail: "Links related memories and reports stale or conflicting ones. Runs without approval."
+                    SettingButton {
+                        text: view.pending("librarian") ? "Confirm" : view.librarianOn ? "Turn off" : "Turn on"
+                        onClicked: view.board.change("librarian", "librarian", view.librarianOn ? "off" : "on")
+                    }
+                }
+            }
+        }
+
+        Flickable {
+            width: view.width - x
+            height: view.height
+            clip: true
+            contentHeight: agentList.implicitHeight
+            Column {
+                id: agentList
+                width: parent.width
+                spacing: Style.spacing.md
+                Label { text: "Agents"; font.bold: true; color: Commons.Color.accent }
+                Repeater {
+                    model: view.data_ ? Logic.listedAgents(view.data_.agents) : []
+                    delegate: SettingRow {
+                        id: agentRow
+                        required property var modelData
+                        title: modelData.label
+                        detail: Logic.agentState(modelData) + (modelData.unguarded ? " · no permission prompts" : "")
+                        urgent: modelData.unguarded === true && modelData.enabled === true
+                        Repeater {
+                            model: Logic.agentActions(agentRow.modelData)
+                            delegate: SettingButton {
+                                required property var modelData
+                                readonly property string changeId: modelData + ":" + agentRow.modelData.name
+                                text: view.pending(changeId) ? "Confirm"
+                                    : modelData === "add" ? "Add" : modelData === "remove" ? "Remove" : "Hide"
+                                onClicked: view.board.change(changeId, modelData, "", agentRow.modelData)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

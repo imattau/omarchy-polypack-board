@@ -31,7 +31,11 @@ Item {
     property var agents: []
     property bool listAgents: false
     property int selected: 0
-    property string input: ""
+    property alias input: prompt.text
+    property bool showSettings: false
+    property var settings: null
+    property string settingsError: ""
+    property var pendingChange: null
     property string message: ""
     property bool messageIsError: false
     property var pendingCommand: null
@@ -47,11 +51,50 @@ Item {
         opened = true;
         input = "";
         pendingCommand = null;
+        pendingChange = null;
+        showSettings = false;
         setMessage("", false);
         refresh();
         projectsProc.running = true;
         agentsProc.running = true;
-        Qt.callLater(function () { keyCatcher.forceActiveFocus(); });
+        focusPrompt();
+    }
+    function focusPrompt() {
+        Qt.callLater(function () {
+            if (!root.opened) return;
+            if (root.showSettings) settingsView.takeFocus();
+            else prompt.forceActiveFocus();
+        });
+    }
+    function openSettings(value) {
+        showSettings = value;
+        pendingChange = null;
+        pendingCommand = null;
+        input = "";
+        setMessage("", false);
+        if (value) refreshSettings();
+        focusPrompt();
+    }
+    function refreshSettings() {
+        if (settingsProc.running) return;
+        settingsProc.command = Logic.argv(bin, project, ["settings"]);
+        settingsProc.running = true;
+    }
+    // A change from the settings screen; risky ones must be asked for twice.
+    function change(id, key, value, agent) {
+        var warning = Logic.confirmText(key, value, agent);
+        if (warning !== "" && pendingChange !== id) {
+            pendingChange = id;
+            setMessage(warning + "  Press again to confirm, Esc to abort.", true);
+            return;
+        }
+        pendingChange = null;
+        if (actionProc.running) return;
+        actionProc.command = agent ? Logic.agentArgv(bin, project, key, agent)
+            : key === "kill" ? Logic.argv(bin, project, [value === "on" ? "kill" : "unkill"])
+            : Logic.settingArgv(bin, project, key, value);
+        actionProc.running = true;
+        setMessage("Applying...", false);
     }
     function close() { opened = false; }
     function dismiss() {
@@ -68,6 +111,7 @@ Item {
         nowSec = Date.now() / 1000;
         if (!listProc.running) listProc.running = true;
         refreshThread();
+        if (showSettings) refreshSettings();
     }
     function refreshThread() {
         if (selectedId !== "" && !activityProc.running) {
@@ -126,6 +170,7 @@ Item {
     function run(command) {
         if (command.type === "error") { setMessage(command.message, true); return; }
         if (command.type === "none") return;
+        if (command.type === "settings") { openSettings(true); return; }
         if (command.type === "agents") {
             listAgents = true;
             input = "";
@@ -182,6 +227,21 @@ Item {
         }
     }
     Process {
+        id: settingsProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var parsed = Logic.parseJson(text, null);
+                if (!parsed || !parsed.dispatcher) return;
+                root.settings = parsed;
+                root.agents = parsed.agents;
+                root.killed = parsed.kill === true;
+            }
+        }
+        onExited: function (exitCode) {
+            root.settingsError = exitCode === 0 ? "" : "Settings need polypack-mcp 0.1.39 or later, running.";
+        }
+    }
+    Process {
         id: activityProc
         property string taskId: ""
         stdout: StdioCollector {
@@ -197,7 +257,10 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 if (!root.opened || text === "") return;
-                root.input = Logic.pasteInput(root.input, text);
+                var done = Logic.insertPaste(prompt.text, prompt.selectedText === "" ? prompt.cursorPosition : prompt.selectionStart,
+                                             prompt.selectedText === "" ? prompt.cursorPosition : prompt.selectionEnd, text);
+                prompt.text = done.text;
+                prompt.cursorPosition = done.cursor;
                 if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
             }
         }
@@ -230,6 +293,8 @@ Item {
         id: panel
         shown: root.opened
         WlrLayershell.namespace: "polypack-board"
+        // The window maps a moment after open(); focus again once it can take it.
+        onContentRevealedChanged: if (contentRevealed) root.focusPrompt()
 
         Rectangle {
             anchors.fill: parent
@@ -252,79 +317,63 @@ Item {
 
             MouseArea { anchors.fill: parent }  // clicks inside the card must not dismiss
 
+            // Header
             Item {
-                id: keyCatcher
-                anchors.fill: parent
-                focus: true
-                Keys.priority: Keys.BeforeItem
-                Keys.onPressed: function (event) {
-                    var ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
-                    if (event.key === Qt.Key_Escape) {
-                        if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
-                        else if (root.input !== "") root.input = "";
-                        else root.dismiss();
-                    } else if ((ctrl && event.key === Qt.Key_V)   // also what Omarchy's Super+V sends
-                               || ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Insert)) {
-                        if (!pasteProc.running) pasteProc.running = true;
-                    } else if (event.key === Qt.Key_Tab) {
-                        root.switchProject(Logic.nextProject(root.projects, root.project, 1));
-                    } else if (event.key === Qt.Key_Backtab) {
-                        root.switchProject(Logic.nextProject(root.projects, root.project, -1));
-                    } else if (event.key === Qt.Key_Up) {
-                        root.select(root.selected - 1);
-                    } else if (event.key === Qt.Key_Down) {
-                        root.select(root.selected + 1);
-                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        root.submit();
-                    } else {
-                        var keyName = event.key === Qt.Key_Backspace ? "backspace" : (event.text || "").toLowerCase();
-                        var edited = Logic.editInput(root.input, keyName, event.text, ctrl);
-                        if (edited === null) return;
-                        root.input = edited;
-                        if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
+                id: header
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: Style.spacing.panelPadding }
+                height: settingsButton.implicitHeight
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.spacing.xl  // Row children must not use anchors horizontally
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.showSettings ? "Settings" : "Polypack Board"
+                        font.pixelSize: Style.font.heading
+                        font.bold: true
                     }
-                    event.accepted = true;
+                    Repeater {
+                        model: root.showSettings ? [] : (root.projects.length ? root.projects : [root.project])
+                        delegate: Button {
+                            required property var modelData
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData
+                            selected: modelData === root.project
+                            bordered: true
+                            foreground: Commons.Color.menu.text
+                            fontSize: Style.font.bodySmall
+                            onClicked: { root.switchProject(modelData); root.focusPrompt(); }
+                        }
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.killed || !root.reachable
+                        text: !root.reachable ? "● polypack-mcp unreachable" : "● kill switch on"
+                        color: Commons.Color.urgent
+                        font.bold: true
+                    }
+                }
+                Button {
+                    id: settingsButton
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: root.showSettings ? "Back to board" : "Settings  Ctrl+,"
+                    bordered: true
+                    foreground: Commons.Color.menu.text
+                    fontSize: Style.font.bodySmall
+                    onClicked: root.openSettings(!root.showSettings)
                 }
             }
 
-            // Header
-            Row {
-                id: header
-                anchors { top: parent.top; left: parent.left; right: parent.right; margins: Style.spacing.panelPadding }
-                spacing: Style.spacing.md  // Row children must not use anchors
-                Text {
-                    text: "Polypack Board"
-                    color: Commons.Color.menu.text
-                    font.family: Style.font.menuFamily
-                    font.pixelSize: Style.font.heading
-                    font.bold: true
-                }
-                Text {
-                    text: root.project + (root.projects.length > 1 ? "  (Tab: next project)" : "")
-                    color: Commons.Color.accent
-                    font.family: Style.font.menuFamily
-                    font.pixelSize: Style.font.body
-                }
-                Text {
-                    visible: root.killed
-                    text: "KILL SWITCH ON"
-                    color: Commons.Color.urgent
-                    font.family: Style.font.menuFamily
-                    font.pixelSize: Style.font.body
-                    font.bold: true
-                }
-                Text {
-                    visible: !root.reachable
-                    text: "polypack-mcp unreachable"
-                    color: Commons.Color.urgent
-                    font.family: Style.font.menuFamily
-                    font.pixelSize: Style.font.body
-                }
+            SettingsView {
+                id: settingsView
+                board: root
+                visible: root.showSettings
+                anchors.fill: body
             }
 
             // Task list (left) and thread (right)
             Item {
                 id: body
+                visible: !root.showSettings
                 anchors {
                     top: header.bottom; bottom: footer.top; left: parent.left; right: parent.right
                     topMargin: Style.spacing.md; bottomMargin: Style.spacing.md
@@ -339,42 +388,57 @@ Item {
                     model: root.tasks
                     currentIndex: root.selected
                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+                    spacing: Style.spacing.xs
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
                         readonly property bool current: index === root.selected
+                        readonly property string status: modelData.metadata.status
+                        readonly property bool finished: status === "done" || status === "cancelled"
+                        readonly property color tone: status === "claimed" ? Commons.Color.accent
+                            : status === "blocked" ? Commons.Color.urgent : Commons.Color.menu.text
                         width: ListView.view.width
-                        height: taskColumn.implicitHeight + Style.space(10)
+                        height: taskColumn.implicitHeight + Style.space(14)
                         radius: Style.cornerRadius
-                        color: current ? Commons.Color.menu.selectedBackground : "transparent"
-                        MouseArea { anchors.fill: parent; onClicked: root.select(index) }
+                        color: current ? Commons.Color.menu.selectedBackground
+                            : rowMouse.containsMouse ? Style.hoverFillFor(Commons.Color.menu.text, Commons.Color.accent) : "transparent"
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: { root.select(index); root.focusPrompt(); }
+                        }
+                        Rectangle {  // status dot: hollow until someone is working or it is done
+                            x: Style.space(10)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Style.space(8); height: width; radius: width / 2
+                            color: status === "open" || status === "paused" ? "transparent" : (current ? Commons.Color.menu.selectedText : tone)
+                            border.width: 1
+                            border.color: current ? Commons.Color.menu.selectedText : tone
+                            opacity: finished ? 0.4 : 1
+                        }
                         Column {
                             id: taskColumn
                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
-                                      leftMargin: Style.space(8); rightMargin: Style.space(8) }
-                            spacing: Style.space(2)
-                            Text {
+                                      leftMargin: Style.space(28); rightMargin: Style.space(10) }
+                            spacing: Style.space(3)
+                            Label {
                                 width: parent.width
                                 text: Logic.taskTitle(modelData)
-                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
-                                font.family: Style.font.menuFamily
-                                font.pixelSize: Style.font.body
+                                opacity: finished && !current ? 0.7 : 1
                             }
-                            Text {
+                            Label {
                                 width: parent.width
-                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                text: modelData.metadata.status
-                                      + (Logic.taskOwner(modelData) !== "" ? "  " + Logic.taskOwner(modelData) : "")
-                                      + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? "  " + Logic.leaseLeft(root.nowSec, modelData) : "")
-                                      + "  " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
-                                color: modelData.metadata.status === "claimed" ? Commons.Color.accent
-                                       : modelData.metadata.status === "blocked" ? Commons.Color.urgent
-                                       : (current ? Commons.Color.menu.selectedText : Commons.Color.menu.text)
-                                opacity: modelData.metadata.status === "done" || modelData.metadata.status === "cancelled" ? 0.5 : 0.85
-                                font.family: Style.font.menuFamily
+                                text: status
+                                      + (Logic.taskOwner(modelData) !== "" ? " · " + Logic.taskOwner(modelData) : "")
+                                      + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? " · " + Logic.leaseLeft(root.nowSec, modelData) : "")
+                                      + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
+                                color: current ? Commons.Color.menu.selectedText : tone
+                                opacity: finished ? 0.55 : 0.75
                                 font.pixelSize: Style.font.caption
                             }
                         }
@@ -408,31 +472,39 @@ Item {
                     clip: true
                     spacing: Style.space(8)
                     model: root.thread
-                    delegate: Column {
+                    delegate: Rectangle {
                         required property var modelData
                         width: ListView.view.width
-                        spacing: Style.space(2)
-                        Text {
-                            textFormat: Text.PlainText
-                            text: modelData.kind + (modelData.who !== "" ? "  " + modelData.who : "")
-                                  + (modelData.badge !== "" ? "  [" + modelData.badge + "]" : "")
-                                  + "  " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
-                            color: modelData.badge === "UNVERIFIED" ? Commons.Color.urgent
-                                   : modelData.kind === "steer" ? Commons.Color.accent : Commons.Color.menu.text
-                            opacity: modelData.kind === "task" || modelData.kind === "steer" ? 1.0 : 0.7
-                            font.family: Style.font.menuFamily
-                            font.pixelSize: Style.font.caption
-                            font.bold: modelData.kind === "steer"
+                        height: entry.implicitHeight + Style.space(18)
+                        radius: Style.cornerRadius
+                        color: Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
+                        Rectangle {  // marks your own words and anything unverified
+                            visible: modelData.kind === "steer" || modelData.badge === "UNVERIFIED"
+                            width: Style.space(3); height: parent.height
+                            color: modelData.badge === "UNVERIFIED" ? Commons.Color.urgent : Commons.Color.accent
                         }
-                        Text {
-                            width: parent.width
-                            // Agent-authored text is data: plain text only, never interpreted.
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            text: modelData.text
-                            color: Commons.Color.menu.text
-                            font.family: Style.font.menuFamily
-                            font.pixelSize: Style.font.body
+                        Column {
+                            id: entry
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Style.space(9)
+                                      leftMargin: Style.space(12) }
+                            spacing: Style.space(4)
+                            Label {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: modelData.kind + (modelData.who !== "" ? " · " + modelData.who : "")
+                                      + (modelData.badge !== "" ? "  [" + modelData.badge + "]" : "")
+                                      + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
+                                color: modelData.badge === "UNVERIFIED" ? Commons.Color.urgent
+                                       : modelData.kind === "steer" ? Commons.Color.accent : Commons.Color.menu.text
+                                opacity: 0.65
+                                font.pixelSize: Style.font.caption
+                                font.bold: true
+                            }
+                            Label {
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: modelData.text  // agent-authored: Label is plain text only
+                            }
                         }
                     }
                     Text {
@@ -482,7 +554,7 @@ Item {
 
                 Text {
                     width: parent.width
-                    visible: text !== ""
+                    visible: !root.showSettings && text !== ""
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     text: Logic.agentOffer(root.agents)
@@ -491,33 +563,55 @@ Item {
                     font.pixelSize: Style.font.caption
                 }
 
-                Rectangle {
+                TextField {
+                    id: prompt
+                    visible: !root.showSettings
                     width: parent.width
-                    height: promptText.implicitHeight + Style.spacing.controlPaddingY * 2
-                    radius: Style.cornerRadius
-                    color: "transparent"
-                    border.color: root.pendingCommand ? Commons.Color.urgent : Commons.Color.menu.border
-                    border.width: 1
-                    Text {
-                        id: promptText
-                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
-                                  leftMargin: Style.space(10); rightMargin: Style.space(10) }
-                        textFormat: Text.PlainText
-                        elide: Text.ElideLeft
-                        text: root.input !== "" ? root.input + "▌"
-                              : (root.selectedTask ? "Steer “" + Logic.taskTitle(root.selectedTask) + "”, or /new, /pause, /resume, /cancel, /approve, /kill"
-                                                   : "/new <description>")
-                        color: Commons.Color.menu.text
-                        opacity: root.input !== "" ? 1.0 : 0.55
-                        font.family: Style.font.menuFamily
-                        font.pixelSize: Style.font.body
+                    focus: true
+                    maximumLength: Logic.MAX_INPUT
+                    foreground: Commons.Color.menu.text
+                    font.family: Style.font.menuFamily
+                    placeholderText: root.selectedTask
+                        ? "Steer “" + Logic.taskTitle(root.selectedTask).slice(0, 60) + "”, or type /new, /approve, /pause, /cancel"
+                        : "/new <description>"
+                    onTextEdited: if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
+                    Keys.priority: Keys.BeforeItem
+                    Keys.onPressed: function (event) {
+                        var ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
+                        if (event.key === Qt.Key_Escape) {
+                            if (root.pendingCommand) { root.pendingCommand = null; root.setMessage("", false); }
+                            else if (root.input !== "") root.input = "";
+                            else root.dismiss();
+                        } else if (ctrl && event.key === Qt.Key_Comma) {
+                            root.openSettings(true);
+                        } else if ((ctrl && event.key === Qt.Key_V)   // also what Omarchy's Super+V sends
+                                   || ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Insert)) {
+                            if (!pasteProc.running) pasteProc.running = true;
+                        } else if (ctrl && (event.key === Qt.Key_U || event.key === Qt.Key_W)) {
+                            root.input = Logic.editInput(root.input, event.key === Qt.Key_U ? "u" : "w", "", true);
+                        } else if (event.key === Qt.Key_Tab) {
+                            root.switchProject(Logic.nextProject(root.projects, root.project, 1));
+                        } else if (event.key === Qt.Key_Backtab) {
+                            root.switchProject(Logic.nextProject(root.projects, root.project, -1));
+                        } else if (event.key === Qt.Key_Up) {
+                            root.select(root.selected - 1);
+                        } else if (event.key === Qt.Key_Down) {
+                            root.select(root.selected + 1);
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            root.submit();
+                        } else {
+                            return;  // ordinary editing belongs to the field
+                        }
+                        event.accepted = true;
                     }
                 }
                 Text {
                     width: parent.width
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    text: root.message !== "" ? root.message : "Up/Down select   Tab project   Enter send   Esc clear/close"
+                    text: root.message !== "" ? root.message
+                          : root.showSettings ? "Tab move   Space/Enter press   Esc back"
+                          : "Up/Down select   Tab project   Enter send   Ctrl+, settings   Esc clear/close"
                     color: root.messageIsError ? Commons.Color.urgent : Commons.Color.menu.text
                     opacity: root.message !== "" ? 1.0 : 0.5
                     font.family: Style.font.menuFamily

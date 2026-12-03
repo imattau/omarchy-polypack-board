@@ -12,7 +12,7 @@ root="$work/root"
 
 plugin="$root/share/omarchy-polypack-board/plugin"
 mkdir -p "$plugin" "$root/bin"
-install -m 0644 "$repo/manifest.json" "$repo/Board.qml" "$repo/BoardLogic.js" \
+install -m 0644 "$repo/manifest.json" "$repo"/*.qml "$repo/BoardLogic.js" \
   "$repo/LICENSE" "$repo/README.md" "$plugin/"
 install -m 0755 "$repo/packaging/npk/activate.sh" "$root/bin/omarchy-polypack-board-activate"
 

@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, nextProject, editInput, statusRank };`)();
+  commandArgv, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -104,4 +104,28 @@ test("paste stays on one line and drops control characters", () => {
   assert.equal(L.pasteInput("", "  one\r\ntwo\tthree\n"), "one two three");
   assert.equal(L.pasteInput("/new ", "fix\u001b[31m\u202e it"), "/new fix[31m it");
   assert.equal(L.pasteInput("", "x".repeat(9000)).length, 4000);
+});
+
+test("settings commands and confirmations", () => {
+  assert.deepEqual(L.parseInput("/settings", false), { type: "settings" });
+  assert.deepEqual(L.settingArgv("b", "p", "max_concurrent", 3).slice(-3), ["settings", "max_concurrent", "3"]);
+  const pi = { name: "pi", installed: true, supported: true, unguarded: true };
+  assert.deepEqual(L.agentActions(pi), ["add"]);
+  assert.match(L.confirmText("add", "", pi), /NO permission prompts/);
+  assert.equal(L.agentArgv("b", "p", "add", pi).at(-1), "--no-permission-prompts");
+  assert.equal(L.agentArgv("b", "p", "add", { name: "amp" }).at(-1), "amp");
+  assert.match(L.confirmText("librarian", "on"), /WITHOUT/);
+  assert.equal(L.confirmText("max_concurrent", 3), "");
+  assert.deepEqual(L.agentActions({ supported: false, installed: true }), []);
+  assert.equal(L.step(8, 1, 1, 8), 8);
+});
+
+test("pasting goes in at the cursor and stays one line", () => {
+  assert.deepEqual(L.insertPaste("ab", 1, 1, "x\ny"), { text: "ax yb", cursor: 4 });
+  assert.equal(L.insertPaste("abc", 0, 3, "z").text, "z");
+  assert.equal(L.insertPaste("a".repeat(3999), 0, 0, "bbbb").text.length, 4000);
+});
+
+test("settings list only agents Omarchy reports", () => {
+  assert.deepEqual(L.listedAgents([{ name: "a", listed: true }, { name: "b", listed: false }]).map(a => a.name), ["a"]);
 });
