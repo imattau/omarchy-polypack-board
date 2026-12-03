@@ -277,6 +277,13 @@ Item {
         input = "";
         setMessage("Sending...", false);
     }
+    // A blank task, selected, so that the next message describes it. Anything typed is kept.
+    function newTask() {
+        var typed = input;
+        run({ type: "new", text: "" });
+        input = typed;
+        focusPrompt();
+    }
     function accept(index) {
         if (index < 0 || index >= suggestions.length) return;
         prompt.text = Logic.complete(prompt.text, suggestions[index]);
@@ -487,6 +494,16 @@ Item {
                     onClicked: { root.cycleSort(); root.focusPrompt(); }
                 }
                 Button {
+                    visible: !root.showSettings && !root.showArchive
+                    anchors { right: archiveViewButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
+                    text: "New task  Ctrl+N"
+                    bordered: true
+                    foreground: Commons.Color.menu.text
+                    fontSize: Style.font.bodySmall
+                    onClicked: root.newTask()
+                }
+                Button {
+                    id: archiveViewButton
                     visible: !root.showSettings
                     anchors { right: sortButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
                     text: root.showArchive ? "Back to board  Ctrl+H" : "Archive  Ctrl+H"
@@ -824,6 +841,8 @@ Item {
                             root.viewArchive(!root.showArchive);
                         } else if (ctrl && event.key === Qt.Key_S) {
                             root.cycleSort();
+                        } else if (ctrl && event.key === Qt.Key_N) {
+                            if (!root.showArchive) root.newTask();
                         } else if (ctrl && event.key === Qt.Key_E) {
                             root.toggleThread();
                         } else if (ctrl && event.key === Qt.Key_O) {

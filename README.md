@@ -34,6 +34,8 @@ requests from Claude arrive as desktop notifications.
 
 Paste with Super+V, Ctrl+V or Shift+Insert; pasted line breaks become spaces, so pasting never sends.
 
+**New task** (button or `Ctrl+N`) makes a blank task, like a bare `/new`: your first message describes it.
+
 The text field has focus as soon as the board opens. **Settings** (button, `Ctrl+,` or `/settings`) covers the kill
 switch, how agents are chosen, launch limits, semantic search, the daily librarian, and adding or removing the agents
 the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later.
