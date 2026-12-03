@@ -24,18 +24,52 @@ function workedAt(task) {
     return task.metadata.claimed_at || 0;
 }
 
-// "status" (the default) groups by status; the others put the newest first.
+function compareTasks(a, b, mode) {
+    if (mode === "created") return b.createdAt - a.createdAt;
+    if (mode === "updated") return (b.activeAt || b.createdAt) - (a.activeAt || a.createdAt);
+    if (mode === "worked") return (workedAt(b) - workedAt(a)) || (b.createdAt - a.createdAt);
+    var ra = statusRank(a.metadata.status), rb = statusRank(b.metadata.status);
+    if (ra !== rb) return ra - rb;
+    var pa = a.metadata.priority || 0, pb = b.metadata.priority || 0;
+    if (pa !== pb) return pb - pa;
+    return a.createdAt - b.createdAt;
+}
+
+// "status" (the default) groups by status; the others put the newest first. Sub-tasks
+// follow their parent in the order it lists them, marked with depth 1, and a group sorts
+// by whichever of its tasks would come first.
 function sortTasks(tasks, mode) {
-    return tasks.slice().sort(function (a, b) {
-        if (mode === "created") return b.createdAt - a.createdAt;
-        if (mode === "updated") return (b.activeAt || b.createdAt) - (a.activeAt || a.createdAt);
-        if (mode === "worked") return (workedAt(b) - workedAt(a)) || (b.createdAt - a.createdAt);
-        var ra = statusRank(a.metadata.status), rb = statusRank(b.metadata.status);
-        if (ra !== rb) return ra - rb;
-        var pa = a.metadata.priority || 0, pb = b.metadata.priority || 0;
-        if (pa !== pb) return pb - pa;
-        return a.createdAt - b.createdAt;
+    var byId = {}, subs = {}, tops = [];
+    tasks.forEach(function (t) { byId[t.id] = t; });
+    tasks.forEach(function (t) {
+        var parent = t.metadata.parent;
+        t.depth = parent && parent !== t.id && byId[parent] && !byId[parent].metadata.parent ? 1 : 0;
+        if (t.depth) (subs[parent] = subs[parent] || []).push(t);
+        else tops.push(t);
     });
+    function first(top) {
+        return (subs[top.id] || []).reduce(function (best, t) {
+            return compareTasks(t, best, mode) < 0 ? t : best;
+        }, top);
+    }
+    var out = [];
+    tops.sort(function (a, b) { return compareTasks(first(a), first(b), mode); }).forEach(function (top) {
+        var order = top.metadata.children || [];
+        function place(t) { var i = order.indexOf(t.id); return i < 0 ? order.length : i; }
+        out.push(top);
+        (subs[top.id] || []).sort(function (a, b) {
+            return (place(a) - place(b)) || (a.createdAt - b.createdAt);
+        }).forEach(function (t) { out.push(t); });
+    });
+    return out;
+}
+
+// Under a question asked of every agent, a row only needs to say whose it is.
+function rowTitle(task, tasks) {
+    var title = taskTitle(task);
+    if (!task.depth) return title;
+    var asked = tasks.some(function (t) { return t.id === task.metadata.parent && t.metadata.ask_all; });
+    return asked ? title.split(":")[0] : title;
 }
 
 function relTime(nowSec, ts) {

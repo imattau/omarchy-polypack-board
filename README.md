@@ -40,6 +40,8 @@ the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polyp
 The **Hourly launch limit** can be turned off there (asks to confirm; **Agents at once** still applies). Needs
 polypack-mcp 0.1.45 or later.
 
+The answers to `/all`, and the steps of a split task, are listed indented under the task they belong to.
+
 With **Split new tasks** on (settings), a `/new` task gets a numbered plan in its thread; read it and `/approve` to have
 agents take the steps in turn.
 

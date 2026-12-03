@@ -4,7 +4,7 @@ import test from "node:test";
 
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
-const L = new Function(`${src}; return { sortTasks, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
+const L = new Function(`${src}; return { sortTasks, rowTitle, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
   commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
@@ -262,4 +262,19 @@ test("/all asks every agent and shows who is outstanding", () => {
   const kids = [{ id: "a", metadata: { status: "done", agent: "claude" } }, { id: "b", metadata: { status: "open", agent: "agy" } }];
   assert.equal(L.askProgress(parent, kids), "1/2 answered · waiting: agy");
   assert.ok(!L.allowedInArchive("all"));
+});
+
+test("sub-tasks sit under their parent in its order", () => {
+  const t = (id, status, createdAt, extra = {}) => ({ id, createdAt, content: "[task] " + id, metadata: { status, ...extra } });
+  const list = [
+    t("lone", "open", 1),
+    t("b", "open", 4, { parent: "p", title: "summary: q" }),
+    t("a", "claimed", 5, { parent: "p", title: "claude: q" }),
+    t("p", "blocked", 3, { ask_all: true, children: ["a", "b"] }),
+    t("orphan", "done", 2, { parent: "gone" }),
+  ];
+  const sorted = L.sortTasks(list, "status");
+  assert.deepEqual([...sorted.map((x) => x.id)], ["p", "a", "b", "lone", "orphan"]);
+  assert.deepEqual([...sorted.map((x) => x.depth)], [0, 1, 1, 0, 0]);
+  assert.equal(L.rowTitle(sorted[1], sorted), "claude");
 });

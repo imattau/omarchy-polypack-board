@@ -512,10 +512,12 @@ Item {
                     onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
                     spacing: Style.spacing.xs
                     delegate: Rectangle {
+                        id: taskRow
                         required property var modelData
                         required property int index
                         readonly property bool current: index === root.selected
                         readonly property string status: modelData.metadata.status
+                        readonly property real indent: modelData.depth ? Style.space(18) : 0
                         readonly property bool finished: status === "done" || status === "cancelled"
                         readonly property color tone: status === "claimed" ? Commons.Color.accent
                             : status === "blocked" ? Commons.Color.urgent : Commons.Color.menu.text
@@ -531,7 +533,7 @@ Item {
                             onClicked: { root.select(index); root.focusPrompt(); }
                         }
                         Rectangle {  // status dot: hollow until someone is working or it is done
-                            x: Style.space(10)
+                            x: Style.space(10) + taskRow.indent
                             anchors.verticalCenter: parent.verticalCenter
                             width: Style.space(8); height: width; radius: width / 2
                             color: status === "open" || status === "paused" ? "transparent" : (current ? Commons.Color.menu.selectedText : tone)
@@ -558,12 +560,12 @@ Item {
                         Column {
                             id: taskColumn
                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
-                                      leftMargin: Style.space(28)
+                                      leftMargin: Style.space(28) + taskRow.indent
                                       rightMargin: archiveButton.visible ? archiveButton.width + Style.space(16) : Style.space(10) }
                             spacing: Style.space(3)
                             Label {
                                 width: parent.width
-                                text: Logic.taskTitle(modelData)
+                                text: Logic.rowTitle(modelData, root.tasks)
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 color: current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
@@ -572,7 +574,7 @@ Item {
                             Label {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: (Logic.askProgress(modelData, root.tasks) || (Logic.isDraft(modelData) ? "blank" : status))
+                                text: (Logic.askProgress(root.tasks[index] || modelData, root.tasks) || (Logic.isDraft(modelData) ? "blank" : status))
                                       + (Logic.taskOwner(modelData) !== "" ? " · " + Logic.taskOwner(modelData) : "")
                                       + (Logic.leaseLeft(root.nowSec, modelData) !== "" ? " · " + Logic.leaseLeft(root.nowSec, modelData) : "")
                                       + " · " + Logic.relTime(root.nowSec, modelData.createdAt) + " ago"
