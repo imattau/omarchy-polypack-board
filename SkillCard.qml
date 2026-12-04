@@ -18,7 +18,18 @@ Rectangle {
     width: parent ? parent.width : 0
     height: body.implicitHeight + Style.space(14)
     radius: Style.cornerRadius
-    color: Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
+    // A card with something waiting for you stands out: tinted, outlined and marked in the accent colour.
+    readonly property bool waiting: !!skill && skill.pending.length > 0
+    color: waiting ? Qt.alpha(Commons.Color.accent, 0.12) : Style.normalFillFor(Commons.Color.menu.text, Commons.Color.accent)
+    border.width: waiting ? 1 : 0
+    border.color: Commons.Color.accent
+
+    Rectangle {
+        visible: card.waiting
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: Style.space(3)
+        color: Commons.Color.accent
+    }
 
     Column {
         id: body
@@ -31,9 +42,14 @@ Rectangle {
             Column {
                 id: heading
                 anchors { left: parent.left; right: toggle.left; rightMargin: Style.space(8) }
-                Label { width: parent.width; elide: Text.ElideRight; font.bold: true; text: card.skill ? card.skill.name : "" }
                 Label {
-                    width: parent.width; wrapMode: Text.Wrap; opacity: 0.65; font.pixelSize: Style.font.caption
+                    width: parent.width; elide: Text.ElideRight; font.bold: true; text: card.skill ? card.skill.name : ""
+                    color: card.waiting ? Commons.Color.accent : Commons.Color.menu.text
+                }
+                Label {
+                    width: parent.width; wrapMode: Text.Wrap; font.pixelSize: Style.font.caption
+                    color: card.waiting ? Commons.Color.accent : Commons.Color.menu.text
+                    opacity: card.waiting ? 1 : 0.65
                     text: Logic.skillSummary(card.skill)
                 }
             }
