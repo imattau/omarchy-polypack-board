@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -309,4 +309,15 @@ test("formatting never turns an agent's text into links, images or markup", () =
   assert.match(html, /<b>Head<\/b>/);
   assert.match(html, /<b>bold<\/b> <code>&lt;c&gt;<\/code>/);
   assert.match(L.richText("1. Step 1 of 2 - look. Do (a) this; (b) that"), /<b>1\. Step 1 of 2 - look<\/b>.*\(b\) that/);
+});
+
+test("memory size is summed, split and capped", () => {
+  assert.equal(L.bytes(512), "512 B");
+  assert.equal(L.bytes(2.5 * 1024 * 1024), "2.5 MB");
+  const storage = { snapshot: 1024, history: 3072, other: 0, model: 5 };
+  assert.deepEqual(L.diskParts(storage).map(p => [p.label, p.share]), [["Memories", 0.25], ["Change history", 0.75]]);
+  assert.equal(L.sizeSummary(storage, { total: 1, contexts: {} }), "1 memory · 4.0 KB of data");
+  const rows = L.contextRows({ total: 10, contexts: { a: 1, b: 6, c: 2, d: 1 } }, 3);
+  assert.deepEqual(rows.map(r => [r.name, r.count]), [["b", 6], ["c", 2], ["2 other contexts", 2]]);
+  assert.deepEqual(L.mergeArgv("bin", "p", "merge_dismiss", "id:2").slice(-3), ["merges", "dismiss", "id:2"]);
 });

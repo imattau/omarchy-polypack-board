@@ -116,6 +116,7 @@ Item {
         if (actionProc.running) return;
         actionProc.command = agent ? Logic.agentArgv(bin, project, key, agent)
             : key === "kill" ? Logic.argv(bin, project, [value === "on" ? "kill" : "unkill"])
+            : key.indexOf("merge_") === 0 ? Logic.mergeArgv(bin, project, key, value)
             : Logic.settingArgv(bin, project, key, value);
         actionProc.running = true;
         setMessage("Applying...", false);

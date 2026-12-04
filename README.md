@@ -41,8 +41,8 @@ Copy gives the original text.
 **New task** (button or `Ctrl+N`) makes a blank task, like a bare `/new`: your first message describes it.
 
 The text field has focus as soon as the board opens. **Settings** (button, `Ctrl+,` or `/settings`) covers the kill
-switch, how agents are chosen, launch limits, semantic search, the daily librarian, and adding or removing the agents
-the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later.
+switch, how agents are chosen, launch limits, semantic search, the daily librarian, the size of the memory store, proposed memory merges, and adding or removing the agents
+the Omarchy Agents panel shows. Risky changes must be pressed twice. Needs polypack-mcp 0.1.39 or later; the size view and merges need 0.1.52.
 The **Hourly launch limit** can be turned off there (asks to confirm; **Agents at once** still applies). Needs
 polypack-mcp 0.1.45 or later.
 **Brief agents** turns the launch briefing off and on (polypack-mcp 0.1.49 or later).

@@ -318,6 +318,10 @@ function argv(bin, project, args) {
     return [bin, "--project", project, "--json"].concat(args);
 }
 
+function mergeArgv(bin, project, key, ref) {
+    return argv(bin, project, ["merges", key === "merge_approve" ? "approve" : "dismiss", ref]);
+}
+
 function commandArgv(bin, project, cmd, taskId) {
     switch (cmd.type) {
     case "steer": return argv(bin, project, ["steer", taskId, cmd.text]);
@@ -450,9 +454,48 @@ function confirmText(key, value, agent) {
     if (key === "semantic" && value === "on") return "Downloads a local model (about 2 GB) and restarts polypack.";
     if (key === "semantic") return "Turn semantic search off and restart polypack.";
     if (key === "launch_limit" && value === "off") return "NO cap on agent runs per hour: they can use up your quota quickly.";
-    if (key === "librarian" && value === "on") return "A daily librarian task will run WITHOUT waiting for your approval.";
+    if (key === "librarian" && value === "on") return "A daily librarian will run WITHOUT approval and delete word-for-word copies (backed up).";
+    if (key === "merge_approve") return "Writes the new memory and deletes the ones it replaces (a backup is kept).";
     if (key === "kill" && value === "on") return "Stop ALL agents and launching.";
     return "";
+}
+
+function bytes(n) {
+    var units = ["B", "KB", "MB", "GB", "TB"], i = 0;
+    n = Number(n) || 0;
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return (i === 0 || n >= 10 ? Math.round(n) : n.toFixed(1)) + " " + units[i];
+}
+
+// The memory data on disk by kind, with each kind's share; the model is not memory data.
+function diskParts(storage) {
+    if (!storage) return [];
+    var parts = [{ label: "Memories", bytes: storage.snapshot }, { label: "Change history", bytes: storage.history },
+                 { label: "Other", bytes: storage.other }]
+        .filter(function (p) { return p.bytes >= 1024; });  // a lock file is not worth a legend entry
+    var total = parts.reduce(function (sum, p) { return sum + p.bytes; }, 0);
+    parts.forEach(function (p) { p.share = p.bytes / total; });
+    return parts;
+}
+
+function sizeSummary(storage, memories) {
+    var data = storage ? bytes(storage.snapshot + storage.history + storage.other) + " of data" : "";
+    var count = memories ? memories.total + (memories.total === 1 ? " memory" : " memories") : "";
+    return [count, data].filter(Boolean).join(" · ") || "Size unknown";
+}
+
+// The largest contexts; whatever does not fit is summed in one last row.
+function contextRows(memories, limit) {
+    if (!memories) return [];
+    var rows = Object.keys(memories.contexts).map(function (k) { return { name: k, count: memories.contexts[k] }; })
+        .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+    if (rows.length > limit) {
+        var rest = rows.splice(limit - 1);
+        rows.push({ name: rest.length + " other contexts", count: rest.reduce(function (s, r) { return s + r.count; }, 0) });
+    }
+    var most = rows.reduce(function (m, r) { return Math.max(m, r.count); }, 1);
+    rows.forEach(function (r) { r.share = r.count / most; });
+    return rows;
 }
 
 function step(value, delta, low, high) {

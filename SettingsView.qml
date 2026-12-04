@@ -12,6 +12,7 @@ FocusScope {
     readonly property var semantic: data_ ? data_.semantic : { state: "unknown", detail: "" }
     readonly property bool librarianOn: dispatcher ? dispatcher.librarian_hours > 0 : false
 
+    readonly property var merges: data_ && data_.merges ? data_.merges : []
     function takeFocus() { view.forceActiveFocus(); killButton.forceActiveFocus(); }
     // Absent from an older polypack-mcp, whose limit is always on.
     readonly property bool hourlyLimit: !dispatcher || dispatcher.launch_limit !== false
@@ -138,9 +139,17 @@ FocusScope {
                         onClicked: view.board.change("semantic", "semantic", view.semantic.state === "on" ? "off" : "on")
                     }
                 }
+                // Absent from an older polypack-mcp.
+                MemorySize {
+                    visible: !!view.data_ && !!view.data_.storage
+                    storage: view.data_ ? view.data_.storage || null : null
+                    memories: view.data_ ? view.data_.memories || null : null
+                    topPadding: Style.space(2)
+                    bottomPadding: Style.space(4)
+                }
                 SettingRow {
                     title: "Daily librarian: " + (view.librarianOn ? "on" : "off")
-                    detail: "Links related memories and reports stale or conflicting ones. Runs without approval."
+                    detail: "Merges word-for-word copies, links related memories and proposes other merges. Runs without approval."
                     SettingButton {
                         text: view.pending("librarian") ? "Confirm" : view.librarianOn ? "Turn off" : "Turn on"
                         onClicked: view.board.change("librarian", "librarian", view.librarianOn ? "off" : "on")
@@ -158,6 +167,20 @@ FocusScope {
                 id: agentList
                 width: parent.width
                 spacing: Style.spacing.md
+                Label {
+                    visible: view.merges.length > 0
+                    text: "Merges waiting for you: " + view.merges.length
+                    font.bold: true; color: Commons.Color.accent; topPadding: Style.space(6)
+                }
+                Repeater {
+                    // A few at a time; the rest follow as these are decided.
+                    model: view.merges.slice(0, 5)
+                    delegate: MergeCard {
+                        required property var modelData
+                        board: view.board
+                        merge: modelData
+                    }
+                }
                 Label { text: "Agents"; font.bold: true; color: Commons.Color.accent }
                 Repeater {
                     model: view.data_ ? Logic.listedAgents(view.data_.agents) : []
