@@ -45,7 +45,8 @@ Copy gives the original text.
 **Skills** (button, `Ctrl+K` or `/skills`) lists the how-to instructions agents keep in Polypack. Proposals show what
 they would change and wait for **Approve** or **Dismiss**; you can answer or clear what agents reported, ask an agent
 to fix a skill, share it with every project, or retire it. The button shows how many proposals are waiting. Needs
-polypack-mcp 0.1.55 or later.
+polypack-mcp 0.1.55 or later. A skill built from sections lists them one by one: what a proposal adds or changes is
+open, the rest is closed, and each names the other skills that use it and the reports about it (polypack-mcp 0.1.61).
 
 **+ Project** (or `/project`) sets up a new project: pick its folder, name it, and press **Create project**. A git
 repository is by default worked on as a copy in `~/Work/projects`, which leaves yours untouched (uncommitted changes

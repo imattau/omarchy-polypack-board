@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle, tuningTitle, modelChoices, modelsNote, addProjectArgv, addedMessage, folderTitle, servedProjects, projectNotes };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle, tuningTitle, modelChoices, modelsNote, addProjectArgv, addedMessage, folderTitle, servedProjects, projectNotes, skillParts, partReports, partOpen, partTitle, partText, proposalText, inUseText, reportTitle };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -359,4 +359,22 @@ test("new project: arguments, listing and warnings", () => {
   assert.deepEqual(L.servedProjects({ b: "/b", a: "/a" }).map((p) => p.name), ["a", "b"]);
   assert.match(L.projectNotes(["hermes"], true), /Hermes is not held/);
   assert.doesNotMatch(L.projectNotes([], false), /Hermes|push/);
+});
+
+test("skill sections: what starts open, what each says, and an older server", () => {
+  const part = { title: "Tag", text: "tag", status: "changed", diff: "+tag", usedBy: ["hotfix"] };
+  const reports = [{ section: "Tag" }, { section: null }];
+  assert.equal(L.partTitle(part, reports), "Tag · changed · also used by hotfix · 1 report");
+  assert.equal(L.partText(part), "+tag");
+  assert.equal(L.partOpen(part), true);
+  assert.equal(L.partOpen({ ...part, status: "same" }), false);
+  assert.equal(L.partOpen({ title: "x", text: null }), true);
+  assert.equal(L.partTitle({ title: "x", text: null }, []), "x · MISSING OR ALTERED");
+  const review = { overview: "", removed: ["Push"], reordered: true };
+  assert.equal(L.proposalText({ parts: [part], review, changes: "all" }),
+    "Overview unchanged.\n\nSections removed: Push\n\nSections reordered.");
+  assert.equal(L.proposalText({ changes: "all" }), "all");
+  assert.equal(L.inUseText({ content: "all", steps: "s" }), "all");
+  assert.equal(L.inUseText({ content: "all", steps: "s", parts: [part] }), "s");
+  assert.equal(L.reportTitle({ type: "problem", agent: "codex", date: "d", section: "Tag" }), "problem · codex · d · about “Tag”");
 });

@@ -499,6 +499,44 @@ function proposalTitle(skill, proposal) {
     if (skill.current && proposal.improves !== skill.current.id) title += " · written against an older version";
     return title;
 }
+// A version's sections one by one; none from an older server, whose text holds them all.
+function skillParts(version) { return version && version.parts ? version.parts : []; }
+function partReports(part, reports) {
+    return (reports || []).filter(function (c) { return c.section === part.title; }).length;
+}
+// What you would be approving starts open; sections that stay as they are start closed.
+function partOpen(part) { return part.text === null || part.status === "new" || part.status === "changed"; }
+function partTitle(part, reports) {
+    var parts = [part.title];
+    if (part.text === null) parts.push("MISSING OR ALTERED");
+    else if (part.status) parts.push(part.status === "same" ? "unchanged" : part.status);
+    if (part.usedBy && part.usedBy.length) parts.push("also used by " + part.usedBy.join(", "));
+    var n = partReports(part, reports);
+    if (n) parts.push(n + (n === 1 ? " report" : " reports"));
+    return parts.join(" · ");
+}
+function partText(part) {
+    if (part.text === null) return "This section cannot be read as written, so the version cannot be used.";
+    // A changed section shows its change; one with only a new memory for the same words shows the words.
+    return part.status === "changed" && part.diff ? part.diff : part.text;
+}
+// The overview of a proposal: its text if new, what changes in it otherwise, and what happens to the list.
+function proposalText(proposal) {
+    var review = proposal.review;
+    if (!review || !skillParts(proposal).length && !review.removed.length) return proposal.changes;
+    var lines = [review.overview || "Overview unchanged."];
+    if (review.removed.length) lines.push("Sections removed: " + review.removed.join(", "));
+    if (review.reordered) lines.push("Sections reordered.");
+    return lines.join("\n\n");
+}
+function inUseText(version) {
+    if (!version) return "";
+    return skillParts(version).length ? version.steps : version.content;
+}
+function reportTitle(report) {
+    return report.type + " · " + (report.agent || "unknown") + " · " + report.date
+        + (report.section ? " · about “" + report.section + "”" : "");
+}
 
 // ---- settings screen ----
 function settingArgv(bin, project, key, value) {

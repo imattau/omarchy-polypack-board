@@ -81,7 +81,8 @@ Rectangle {
                         font.bold: true; color: Commons.Color.accent; font.pixelSize: Style.font.caption
                         text: Logic.proposalTitle(card.skill, proposal.item)
                     }
-                    Label { width: parent.width; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; text: proposal.item.changes }
+                    Label { width: parent.width; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; text: Logic.proposalText(proposal.item) }
+                    SectionList { width: proposal.width; parts: Logic.skillParts(proposal.item); reports: card.reports }
                     Row {
                         spacing: Style.spacing.md
                         SettingButton {
@@ -105,7 +106,13 @@ Rectangle {
                 width: parent.width
                 visible: card.showText && !!card.skill && !!card.skill.current
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                text: card.skill && card.skill.current ? card.skill.current.content : ""
+                text: card.skill ? Logic.inUseText(card.skill.current) : ""
+            }
+            SectionList {
+                width: parent.width
+                visible: card.showText && !!card.skill && !!card.skill.current
+                parts: card.skill ? Logic.skillParts(card.skill.current) : []
+                reports: card.reports
             }
 
             Label {
@@ -123,8 +130,7 @@ Rectangle {
                     spacing: Style.space(4)
                     Label {
                         width: parent.width; wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                        text: report.item.type + " · " + (report.item.agent || "unknown") + " · " + report.item.date
-                              + "\n" + report.item.note
+                        text: Logic.reportTitle(report.item) + "\n" + report.item.note
                     }
                     Label {
                         width: parent.width; wrapMode: Text.WrapAtWordBoundaryOrAnywhere
