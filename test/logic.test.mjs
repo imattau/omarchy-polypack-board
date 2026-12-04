@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle, tuningTitle, modelChoices, modelsNote };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle, tuningTitle, modelChoices, modelsNote, addProjectArgv, addedMessage, folderTitle, servedProjects, projectNotes };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -351,4 +351,12 @@ test("model and effort: titles and narrowing the model list", () => {
   assert.equal(L.modelsNote(lists, "x", "", ""), "6 more: type to narrow");
   assert.match(L.modelsNote(lists, "y", "", ""), /type a name/);
   assert.match(L.modelsNote({}, "y", "", ""), /Asking/);
+});
+
+test("new project: arguments, listing and warnings", () => {
+  assert.deepEqual(L.addProjectArgv("pb", "default", "/h/x y", "-n", true),
+    ["pb", "--project", "default", "--json", "projects", "add", "/h/x y", "--name=-n", "--copy"]);
+  assert.deepEqual(L.servedProjects({ b: "/b", a: "/a" }).map((p) => p.name), ["a", "b"]);
+  assert.match(L.projectNotes(["hermes"], true), /Hermes is not held/);
+  assert.doesNotMatch(L.projectNotes([], false), /Hermes|push/);
 });

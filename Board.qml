@@ -47,7 +47,11 @@ Item {
     property bool showSkills: false
     property var skills: []
     property string skillsError: ""
-    readonly property bool onBoard: !showSettings && !showSkills
+    property bool showProject: false  // the New project screen
+    property var folderList: null
+    property string folderError: ""
+    property var projectFolders: ({})  // project -> the folder its agents work in
+    readonly property bool onBoard: !showSettings && !showSkills && !showProject
     property var settings: null
     property var modelLists: ({})  // agent -> the model names it offers
     property string settingsError: ""
@@ -80,6 +84,7 @@ Item {
         pendingChange = null;
         showSettings = false;
         showSkills = false;
+        showProject = false;
         showArchive = false;
         tasks = [];
         allTasks = [];
@@ -95,12 +100,14 @@ Item {
             if (!root.opened) return;
             if (root.showSettings) settingsView.takeFocus();
             else if (root.showSkills) skillsView.takeFocus();
+            else if (root.showProject) projectView.takeFocus();
             else prompt.forceActiveFocus();
         });
     }
     function openSettings(value) {
         showSettings = value;
         showSkills = false;
+        showProject = false;
         pendingChange = null;
         pendingCommand = null;
         input = "";
@@ -113,6 +120,45 @@ Item {
         showSkills = value;
         if (value) refreshSkills();
         focusPrompt();
+    }
+    function openProject(value) {
+        openSettings(false);
+        showProject = value;
+        if (value) {
+            folderList = null;
+            projectsProc.running = true;
+            browse("");
+        }
+        focusPrompt();
+    }
+    function browse(path) {
+        if (foldersProc.running) return;
+        pendingChange = null;
+        setMessage("", false);
+        foldersProc.command = Logic.argv(bin, project, ["projects", "folders"].concat(path ? [path] : []));
+        foldersProc.running = true;
+    }
+    function addProject(folder, name, copy) {
+        if (actionProc.running) return;
+        actionProc.select = false;
+        actionProc.adding = true;
+        actionProc.command = Logic.addProjectArgv(bin, project, folder, name, copy);
+        actionProc.running = true;
+        setMessage(copy ? "Copying the repository..." : "Adding the project...", false);
+    }
+    function removeProject(name) {
+        var id = "project-remove:" + name;
+        if (pendingChange !== id) {
+            pendingChange = id;
+            setMessage("Agents stop being launched for " + name + ". Its folder and board are kept.  Press again to confirm, Esc to abort.", true);
+            return;
+        }
+        pendingChange = null;
+        if (actionProc.running) return;
+        actionProc.select = false;
+        actionProc.command = Logic.argv(bin, project, ["projects", "remove", name]);
+        actionProc.running = true;
+        setMessage("Applying...", false);
     }
     function refreshSkills() {
         if (skillsProc.running) return;
@@ -235,6 +281,7 @@ Item {
         var parsed = Logic.parseJson(text, null);
         if (!parsed) return;
         projects = parsed.projects || [];
+        projectFolders = parsed.folders || {};
         killed = parsed.kill === true;
         if (projects.length && projects.indexOf(project) < 0 && !Quickshell.env("POLYPACK_BOARD_PROJECT"))
             switchProject(projects[0]);
@@ -269,6 +316,7 @@ Item {
     function viewArchive(value) {
         showSettings = false;
         showSkills = false;
+        showProject = false;
         showArchive = value;
         pendingCommand = null;
         wanted = "";
@@ -315,6 +363,7 @@ Item {
         if (command.type === "archived") { viewArchive(!showArchive); return; }
         if (command.type === "settings") { openSettings(true); return; }
         if (command.type === "skills") { openSkills(true); return; }
+        if (command.type === "project") { openProject(true); return; }
         if (command.type === "agents") {
             listAgents = true;
             input = "";
@@ -396,6 +445,20 @@ Item {
         id: projectsProc
         command: Logic.argv(root.bin, root.project, ["projects"])
         stdout: StdioCollector { onStreamFinished: root.onProjects(text) }
+    }
+    Process {
+        id: foldersProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var parsed = Logic.parseJson(text, null);
+                if (parsed && parsed.folders) root.folderList = parsed;
+            }
+        }
+        stderr: StdioCollector { id: foldersErr; waitForEnd: true }
+        onExited: function (exitCode) {
+            root.folderError = exitCode === 0 ? "" : "New project needs polypack-mcp 0.1.59 or later, running.";
+            if (exitCode !== 0 && root.folderList) root.setMessage(String(foldersErr.text).trim(), true);
+        }
     }
     Process {
         id: agentsProc
@@ -489,9 +552,20 @@ Item {
     Process {
         id: actionProc
         property bool select: false  // go to the task this makes
+        property bool adding: false  // go to the project this makes
         stdout: StdioCollector { id: actionOut; waitForEnd: true }
         stderr: StdioCollector { id: actionErr; waitForEnd: true }
         onExited: function (exitCode) {
+            var added = actionProc.adding && exitCode === 0 ? Logic.parseJson(actionOut.text, null) : null;
+            actionProc.adding = false;
+            if (added) {
+                if (root.projects.indexOf(added.name) < 0) root.projects = root.projects.concat([added.name]);
+                root.openProject(false);
+                root.switchProject(added.name);
+                root.setMessage(Logic.addedMessage(added), false);
+                projectsProc.running = true;
+                return;
+            }
             if (exitCode === 0) {
                 var made = actionProc.select ? Logic.parseJson(actionOut.text, null) : null;
                 if (made && made.id) root.wanted = made.id;
@@ -561,7 +635,7 @@ Item {
                     spacing: Style.spacing.xl  // Row children must not use anchors horizontally
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.showSettings ? "Settings" : root.showSkills ? "Skills" : root.showArchive ? "Archive" : "Polypack Board"
+                        text: root.showSettings ? "Settings" : root.showSkills ? "Skills" : root.showProject ? "New project" : root.showArchive ? "Archive" : "Polypack Board"
                         font.pixelSize: Style.font.heading
                         font.bold: true
                     }
@@ -577,6 +651,15 @@ Item {
                             fontSize: Style.font.bodySmall
                             onClicked: { root.switchProject(modelData); root.focusPrompt(); }
                         }
+                    }
+                    Button {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.onBoard
+                        text: "+ Project"
+                        bordered: true
+                        foreground: Commons.Color.menu.text
+                        fontSize: Style.font.bodySmall
+                        onClicked: root.openProject(true)
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
@@ -618,7 +701,7 @@ Item {
                 }
                 Button {
                     id: skillsButton
-                    visible: !root.showSettings
+                    visible: !root.showSettings && !root.showProject
                     anchors { right: settingsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
                     text: root.showSkills ? "Back to board" : "Skills"
                         + (Logic.skillsWaiting(root.skills) ? " (" + Logic.skillsWaiting(root.skills) + ")" : "") + card.keys("Ctrl+K")
@@ -631,11 +714,11 @@ Item {
                 Button {
                     id: settingsButton
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: root.showSettings ? "Back to board" : "Settings" + card.keys("Ctrl+,")
+                    text: root.showSettings || root.showProject ? "Back to board" : "Settings" + card.keys("Ctrl+,")
                     bordered: true
                     foreground: Commons.Color.menu.text
                     fontSize: Style.font.bodySmall
-                    onClicked: root.openSettings(!root.showSettings)
+                    onClicked: root.showProject ? root.openProject(false) : root.openSettings(!root.showSettings)
                 }
             }
 
@@ -643,6 +726,13 @@ Item {
                 id: settingsView
                 board: root
                 visible: root.showSettings
+                anchors.fill: body
+            }
+
+            ProjectView {
+                id: projectView
+                board: root
+                visible: root.showProject
                 anchors.fill: body
             }
 

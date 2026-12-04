@@ -282,6 +282,7 @@ function parseInput(input, hasSelection, agentNames) {
     if (name === "agents") return { type: "agents" };
     if (name === "settings") return { type: "settings" };
     if (name === "skills") return { type: "skills" };
+    if (name === "project") return { type: "project" };
     if (AGENT_ACTIONS[name]) {
         return /^[a-z0-9][\w.-]*$/i.test(rest) ? { type: "agent", action: name, name: rest.toLowerCase() }
                                                : { type: "error", message: "Usage: /" + name + " <agent>" };
@@ -292,7 +293,7 @@ function parseInput(input, hasSelection, agentNames) {
 
 // The archive is for looking back: only these work while it is shown.
 function allowedInArchive(type) {
-    return ["restore", "archived", "settings", "skills", "agents", "error", "none"].indexOf(type) >= 0;
+    return ["restore", "archived", "settings", "skills", "project", "agents", "error", "none"].indexOf(type) >= 0;
 }
 
 function needsConfirm(cmd) {
@@ -317,6 +318,29 @@ function describe(cmd) {
 // argv for polypack-board. No shell is involved, so user text is passed verbatim as one argument.
 function argv(bin, project, args) {
     return [bin, "--project", project, "--json"].concat(args);
+}
+
+function addProjectArgv(bin, project, folder, name, copy) {
+    return argv(bin, project, ["projects", "add", folder, "--name=" + name].concat(copy ? ["--copy"] : []));
+}
+
+function addedMessage(made) {
+    return "Added " + made.name + " in " + made.cwd + ". Press Ctrl+N for its first task." + (made.note ? "  " + made.note : "");
+}
+
+function folderTitle(folder) {
+    return folder.name + (folder.git ? "   (git)" : "");
+}
+
+function servedProjects(folders) {
+    return Object.keys(folders || {}).sort().map(function (name) { return { name: name, folder: folders[name] }; });
+}
+
+function projectNotes(agents, copying) {
+    var notes = "One agent works in a project at a time, and only on tasks you approve.";
+    if (copying) notes += " Agents cannot push: bring their commits back yourself, with git fetch from the copy.";
+    if (agents.indexOf("hermes") >= 0) notes += " Hermes is not held to the project folder.";
+    return notes;
 }
 
 function mergeArgv(bin, project, key, ref) {
@@ -594,7 +618,7 @@ function listedAgents(agents) {
 }
 
 // ---- speaking to one agent ----
-var COMMANDS = ["new", "all", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "skills", "add", "remove", "ignore", "kill", "unkill"];
+var COMMANDS = ["new", "all", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "skills", "project", "add", "remove", "ignore", "kill", "unkill"];
 
 // Agents that can be spoken to: the ones the dispatcher may launch.
 function mentionable(agents) {
