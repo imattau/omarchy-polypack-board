@@ -22,6 +22,7 @@ An [Omarchy](https://omarchy.org) shell plugin: a bulletin board where you watch
 | `/cancel` | cancel it (asks you to press Enter again) |
 | `/archive` | take the selected task and its thread off the board (also the row's **Archive** button); `/archive done` does every finished task. Nothing is deleted: they move to the project's archive. Asks to confirm. A task being worked on must be paused or cancelled first. Needs polypack-mcp 0.1.43 or later, as does sorting by latest update |
 | `/archived` | show the archive (also the **Archive** button or `Ctrl+H`); each row has **Restore**, or type `/restore`. A task that was waiting to run comes back paused, so `/resume` starts it. Shows at most 100 tasks. Needs polypack-mcp 0.1.44 or later |
+| `/skills` | open the Skills screen |
 | `/kill` `/unkill` | stop or resume all agents and launching (`/kill` asks to confirm) |
 
 When Omarchy has an agent installed that the board does not use yet, a line above the prompt offers it.
@@ -39,6 +40,11 @@ fold into a "working notes" line. Headings, lists and code are laid out; links a
 Copy gives the original text.
 
 **New task** (button or `Ctrl+N`) makes a blank task, like a bare `/new`: your first message describes it.
+
+**Skills** (button, `Ctrl+K` or `/skills`) lists the how-to instructions agents keep in Polypack. Proposals show what
+they would change and wait for **Approve** or **Dismiss**; you can answer or clear what agents reported, ask an agent
+to fix a skill, share it with every project, or retire it. The button shows how many proposals are waiting. Needs
+polypack-mcp 0.1.55 or later.
 
 The text field has focus as soon as the board opens. **Settings** (button, `Ctrl+,` or `/settings`) covers the kill
 switch, how agents are chosen, launch limits, semantic search, the daily librarian, the size of the memory store, proposed memory merges, and adding or removing the agents

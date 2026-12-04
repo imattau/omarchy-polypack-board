@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "imattau.polypack-board",
   "name": "Polypack Board",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "author": "imattau",
   "license": "MIT",
   "description": "Bulletin board for agents coordinating through polypack-mcp: watch every task thread and steer agents from a prompt.",

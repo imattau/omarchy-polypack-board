@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -320,4 +320,24 @@ test("memory size is summed, split and capped", () => {
   const rows = L.contextRows({ total: 10, contexts: { a: 1, b: 6, c: 2, d: 1 } }, 3);
   assert.deepEqual(rows.map(r => [r.name, r.count]), [["b", 6], ["c", 2], ["2 other contexts", 2]]);
   assert.deepEqual(L.mergeArgv("bin", "p", "merge_dismiss", "id:2").slice(-3), ["merges", "dismiss", "id:2"]);
+});
+
+test("skills screen: order, summaries and commands", () => {
+  const skill = (name, extra = {}) => ({ name, context: "omarchy/demo/skills", project: "demo", current: null,
+    history: [], pending: [], comments: [], ...extra });
+  const current = { id: "v1", version: 1, when: "releasing" };
+  const quiet = skill("a-quiet", { current, history: [current] });
+  const waiting = skill("z-new", { pending: [{ id: "p", revision: 0, when: "w", agent: "codex", improves: null }] });
+  const reported = skill("m-bad", { current, history: [current], comments: [{ type: "problem" }, { type: "worked" }] });
+  assert.deepEqual(L.sortSkills([quiet, reported, waiting]).map(s => s.name), ["z-new", "m-bad", "a-quiet"]);
+  assert.equal(L.skillsWaiting([quiet, waiting]), 1);
+  assert.equal(L.skillSummary(reported), "demo · version 1 · 1 report · worked 1 time");
+  assert.equal(L.skillWhen(waiting), "Use when: w");
+  assert.deepEqual(L.skillArgv("pb", "default", quiet, "reply", "c1", "-x; rm"),
+    ["pb", "--project", "demo", "--json", "skills", "reply", "c1", "--text=-x; rm"]);
+  assert.deepEqual(L.skillArgv("pb", "default", skill("g", { project: null }), "retire", "", undefined),
+    ["pb", "--project", "default", "--json", "skills", "retire", "g"]);
+  for (const action of ["approve", "dismiss", "retire", "global", "fix"]) assert.notEqual(L.skillConfirmText(action, quiet), "");
+  assert.equal(L.skillConfirmText("reply", quiet), "");
+  assert.deepEqual(L.parseInput("/skills", false, []), { type: "skills" });
 });

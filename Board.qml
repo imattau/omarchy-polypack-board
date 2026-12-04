@@ -44,6 +44,10 @@ Item {
     property string wanted: ""  // a task to select once it is listed
     property alias input: prompt.text
     property bool showSettings: false
+    property bool showSkills: false
+    property var skills: []
+    property string skillsError: ""
+    readonly property bool onBoard: !showSettings && !showSkills
     property var settings: null
     property string settingsError: ""
     property var pendingChange: null
@@ -74,6 +78,7 @@ Item {
         pendingCommand = null;
         pendingChange = null;
         showSettings = false;
+        showSkills = false;
         showArchive = false;
         tasks = [];
         allTasks = [];
@@ -81,23 +86,51 @@ Item {
         refresh();
         projectsProc.running = true;
         agentsProc.running = true;
+        refreshSkills();
         focusPrompt();
     }
     function focusPrompt() {
         Qt.callLater(function () {
             if (!root.opened) return;
             if (root.showSettings) settingsView.takeFocus();
+            else if (root.showSkills) skillsView.takeFocus();
             else prompt.forceActiveFocus();
         });
     }
     function openSettings(value) {
         showSettings = value;
+        showSkills = false;
         pendingChange = null;
         pendingCommand = null;
         input = "";
         setMessage("", false);
         if (value) refreshSettings();
         focusPrompt();
+    }
+    function openSkills(value) {
+        openSettings(false);
+        showSkills = value;
+        if (value) refreshSkills();
+        focusPrompt();
+    }
+    function refreshSkills() {
+        if (skillsProc.running) return;
+        skillsProc.command = Logic.argv(bin, project, ["skills", "list"]);
+        skillsProc.running = true;
+    }
+    function skillChange(skill, action, target, text) {
+        var id = Logic.skillChangeId(skill, action, target), warning = Logic.skillConfirmText(action, skill);
+        if (warning !== "" && pendingChange !== id) {
+            pendingChange = id;
+            setMessage(warning + "  Press again to confirm, Esc to abort.", true);
+            return;
+        }
+        pendingChange = null;
+        if (actionProc.running) return;
+        actionProc.select = false;
+        actionProc.command = Logic.skillArgv(bin, project, skill, action, target, text);
+        actionProc.running = true;
+        setMessage("Applying...", false);
     }
     function refreshSettings() {
         if (settingsProc.running) return;
@@ -140,6 +173,7 @@ Item {
         }
         refreshThread();
         if (showSettings) refreshSettings();
+        if (showSkills) refreshSkills();
     }
     function refreshThread() {
         if (selectedId !== "" && !activityProc.running) {
@@ -222,6 +256,7 @@ Item {
     }
     function viewArchive(value) {
         showSettings = false;
+        showSkills = false;
         showArchive = value;
         pendingCommand = null;
         wanted = "";
@@ -267,6 +302,7 @@ Item {
         if (command.type === "restore" && !showArchive) { setMessage("Open the archive first (Ctrl+H)", true); return; }
         if (command.type === "archived") { viewArchive(!showArchive); return; }
         if (command.type === "settings") { openSettings(true); return; }
+        if (command.type === "skills") { openSkills(true); return; }
         if (command.type === "agents") {
             listAgents = true;
             input = "";
@@ -377,6 +413,22 @@ Item {
         }
     }
     Process {
+        id: skillsProc
+        // Unchanged output is left alone, so open cards and half-typed replies stay as they are.
+        property string last: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var parsed = Logic.parseJson(text, null);
+                if (!parsed || text === skillsProc.last) return;
+                skillsProc.last = text;
+                root.skills = parsed;
+            }
+        }
+        onExited: function (exitCode) {
+            root.skillsError = exitCode === 0 ? "" : "Skills need polypack-mcp 0.1.55 or later, running.";
+        }
+    }
+    Process {
         id: activityProc
         property string taskId: ""
         stdout: StdioCollector {
@@ -430,6 +482,13 @@ Item {
         }
     }
 
+    Timer {  // keeps the count on the Skills button current
+        interval: 30000
+        repeat: true
+        running: root.opened && !root.showSkills
+        onTriggered: root.refreshSkills()
+    }
+
     Timer {
         interval: 3000
         repeat: true
@@ -463,6 +522,9 @@ Item {
             id: card
             anchors.fill: parent
             color: Commons.Color.menu.background
+            // Header buttons leave out their shortcuts when the window is too narrow for both.
+            readonly property bool narrow: width < Style.space(1150)
+            function keys(shortcut) { return narrow ? "" : "  " + shortcut; }
 
             // Header
             Item {
@@ -474,12 +536,12 @@ Item {
                     spacing: Style.spacing.xl  // Row children must not use anchors horizontally
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.showSettings ? "Settings" : root.showArchive ? "Archive" : "Polypack Board"
+                        text: root.showSettings ? "Settings" : root.showSkills ? "Skills" : root.showArchive ? "Archive" : "Polypack Board"
                         font.pixelSize: Style.font.heading
                         font.bold: true
                     }
                     Repeater {
-                        model: root.showSettings ? [] : (root.projects.length ? root.projects : [root.project])
+                        model: !root.onBoard ? [] : (root.projects.length ? root.projects : [root.project])
                         delegate: Button {
                             required property var modelData
                             anchors.verticalCenter: parent.verticalCenter
@@ -501,18 +563,18 @@ Item {
                 }
                 Button {
                     id: sortButton
-                    visible: !root.showSettings
-                    anchors { right: settingsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
-                    text: "Sort: " + root.sortMode + "  Ctrl+S"
+                    visible: root.onBoard
+                    anchors { right: skillsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
+                    text: "Sort: " + root.sortMode + card.keys("Ctrl+S")
                     bordered: true
                     foreground: Commons.Color.menu.text
                     fontSize: Style.font.bodySmall
                     onClicked: { root.cycleSort(); root.focusPrompt(); }
                 }
                 Button {
-                    visible: !root.showSettings && !root.showArchive
+                    visible: root.onBoard && !root.showArchive
                     anchors { right: archiveViewButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
-                    text: "New task  Ctrl+N"
+                    text: "New task" + card.keys("Ctrl+N")
                     bordered: true
                     foreground: Commons.Color.menu.text
                     fontSize: Style.font.bodySmall
@@ -520,9 +582,9 @@ Item {
                 }
                 Button {
                     id: archiveViewButton
-                    visible: !root.showSettings
+                    visible: root.onBoard
                     anchors { right: sortButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
-                    text: root.showArchive ? "Back to board  Ctrl+H" : "Archive  Ctrl+H"
+                    text: (root.showArchive ? "Back to board" : "Archive") + card.keys("Ctrl+H")
                     selected: root.showArchive
                     bordered: true
                     foreground: Commons.Color.menu.text
@@ -530,9 +592,21 @@ Item {
                     onClicked: root.viewArchive(!root.showArchive)
                 }
                 Button {
+                    id: skillsButton
+                    visible: !root.showSettings
+                    anchors { right: settingsButton.left; rightMargin: Style.spacing.md; verticalCenter: parent.verticalCenter }
+                    text: root.showSkills ? "Back to board" : "Skills"
+                        + (Logic.skillsWaiting(root.skills) ? " (" + Logic.skillsWaiting(root.skills) + ")" : "") + card.keys("Ctrl+K")
+                    selected: root.showSkills
+                    bordered: true
+                    foreground: Commons.Color.menu.text
+                    fontSize: Style.font.bodySmall
+                    onClicked: root.openSkills(!root.showSkills)
+                }
+                Button {
                     id: settingsButton
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    text: root.showSettings ? "Back to board" : "Settings  Ctrl+,"
+                    text: root.showSettings ? "Back to board" : "Settings" + card.keys("Ctrl+,")
                     bordered: true
                     foreground: Commons.Color.menu.text
                     fontSize: Style.font.bodySmall
@@ -547,10 +621,17 @@ Item {
                 anchors.fill: body
             }
 
+            SkillsView {
+                id: skillsView
+                board: root
+                visible: root.showSkills
+                anchors.fill: body
+            }
+
             // Task list (left) and thread (right)
             Item {
                 id: body
-                visible: !root.showSettings
+                visible: root.onBoard
                 anchors {
                     top: header.bottom; bottom: footer.top; left: parent.left; right: parent.right
                     topMargin: Style.spacing.md; bottomMargin: Style.spacing.md
@@ -823,7 +904,7 @@ Item {
 
                 Text {
                     width: parent.width
-                    visible: !root.showSettings && text !== ""
+                    visible: root.onBoard && text !== ""
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     text: Logic.agentOffer(root.agents)
@@ -834,7 +915,7 @@ Item {
 
                 Flow {
                     width: parent.width
-                    visible: !root.showSettings && root.suggestions.length > 0
+                    visible: root.onBoard && root.suggestions.length > 0
                     spacing: Style.spacing.md
                     Repeater {
                         model: root.suggestions
@@ -852,7 +933,7 @@ Item {
                 }
                 TextField {
                     id: prompt
-                    visible: !root.showSettings
+                    visible: root.onBoard
                     width: parent.width
                     focus: true
                     maximumLength: Logic.MAX_INPUT
@@ -881,6 +962,8 @@ Item {
                             root.toggleThread();
                         } else if (ctrl && event.key === Qt.Key_O) {
                             root.showActivity = !root.showActivity;
+                        } else if (ctrl && event.key === Qt.Key_K) {
+                            root.openSkills(true);
                         } else if (ctrl && event.key === Qt.Key_Comma) {
                             root.openSettings(true);
                         } else if ((ctrl && event.key === Qt.Key_V)   // also what Omarchy's Super+V sends
@@ -916,9 +999,9 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     text: root.message !== "" ? root.message
-                          : root.showSettings ? "Tab move   Space/Enter press   Esc back"
+                          : !root.onBoard ? "Tab move   Space/Enter press   Esc back"
                           : root.suggestions.length ? "Tab/Enter complete   Up/Down choose"
-                          : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+O activity   Ctrl+, settings   Esc clear/close"
+                          : "Up/Down select   Tab project   /agent speak to one   Enter send   Ctrl+O activity   Ctrl+K skills   Ctrl+, settings   Esc clear/close"
                     color: root.messageIsError ? Commons.Color.urgent : Commons.Color.menu.text
                     opacity: root.message !== "" ? 1.0 : 0.5
                     font.family: Style.font.menuFamily

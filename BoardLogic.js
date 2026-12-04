@@ -281,6 +281,7 @@ function parseInput(input, hasSelection, agentNames) {
     if (name === "restore") return hasSelection ? { type: "restore" } : { type: "error", message: "Select a task first (Up/Down)" };
     if (name === "agents") return { type: "agents" };
     if (name === "settings") return { type: "settings" };
+    if (name === "skills") return { type: "skills" };
     if (AGENT_ACTIONS[name]) {
         return /^[a-z0-9][\w.-]*$/i.test(rest) ? { type: "agent", action: name, name: rest.toLowerCase() }
                                                : { type: "error", message: "Usage: /" + name + " <agent>" };
@@ -291,7 +292,7 @@ function parseInput(input, hasSelection, agentNames) {
 
 // The archive is for looking back: only these work while it is shown.
 function allowedInArchive(type) {
-    return ["restore", "archived", "settings", "agents", "error", "none"].indexOf(type) >= 0;
+    return ["restore", "archived", "settings", "skills", "agents", "error", "none"].indexOf(type) >= 0;
 }
 
 function needsConfirm(cmd) {
@@ -419,6 +420,62 @@ function editInput(current, key, text, ctrl) {
     return null;
 }
 
+// ---- skills screen ----
+// The command-line project of a skill; global ones are found from any project.
+function skillProject(skill, project) { return skill && skill.project ? skill.project : project; }
+function skillChangeId(skill, action, target) {
+    return "skill:" + action + ":" + (skill ? skill.context + "/" + skill.name : "") + ":" + (target || "");
+}
+function skillArgv(bin, project, skill, action, target, text) {
+    var args = ["skills", action, target || skill.name];
+    // One "--text=" argument, so that a reply starting with a dash is still text.
+    if (action === "reply") args = ["skills", "reply", target, "--text=" + text];
+    return argv(bin, skillProject(skill, project), args);
+}
+function skillConfirmText(action, skill) {
+    if (action === "approve") return "Agents will follow this text as an approved skill.";
+    if (action === "dismiss") return "Deletes this proposal (a backup is kept).";
+    if (action === "retire") return "Withdraws " + skill.name + " from use. Its versions are kept.";
+    if (action === "global") return "Every project will be able to use " + skill.name + ".";
+    if (action === "fix") return "Creates an approved task: an agent will be launched to propose a fix.";
+    if (action === "dismiss-comment") return "Clears this report.";
+    return "";
+}
+function skillReports(skill) {
+    return skill ? skill.comments.filter(function (c) { return c.type !== "worked"; }) : [];
+}
+function skillsWaiting(skills) {
+    return (skills || []).reduce(function (n, s) { return n + s.pending.length; }, 0);
+}
+// Waiting proposals first, then reported problems, then by name.
+function sortSkills(skills) {
+    return (skills || []).slice().sort(function (a, b) {
+        return (b.pending.length > 0) - (a.pending.length > 0)
+            || (skillReports(b).length > 0) - (skillReports(a).length > 0)
+            || a.name.localeCompare(b.name);
+    });
+}
+function skillSummary(skill) {
+    if (!skill) return "";
+    var parts = [skill.project || "global",
+                 skill.current ? "version " + skill.current.version : skill.history.length ? "retired" : "new"];
+    if (skill.pending.length) parts.push(skill.pending.length + " waiting for you");
+    var reports = skillReports(skill).length, worked = skill.comments.length - reports;
+    if (reports) parts.push(reports + (reports === 1 ? " report" : " reports"));
+    if (worked) parts.push("worked " + worked + (worked === 1 ? " time" : " times"));
+    return parts.join(" · ");
+}
+function skillWhen(skill) {
+    if (!skill) return "";
+    var version = skill.current || skill.pending[0] || skill.history[skill.history.length - 1];
+    return version ? "Use when: " + version.when : "";
+}
+function proposalTitle(skill, proposal) {
+    var title = (skill.current ? "Proposed change" : "Proposed skill") + " by " + (proposal.agent || "unknown");
+    if (skill.current && proposal.improves !== skill.current.id) title += " · written against an older version";
+    return title;
+}
+
 // ---- settings screen ----
 function settingArgv(bin, project, key, value) {
     return argv(bin, project, ["settings", key, String(value)]);
@@ -517,7 +574,7 @@ function listedAgents(agents) {
 }
 
 // ---- speaking to one agent ----
-var COMMANDS = ["new", "all", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "add", "remove", "ignore", "kill", "unkill"];
+var COMMANDS = ["new", "all", "approve", "pause", "resume", "cancel", "archive", "archived", "restore", "agents", "settings", "skills", "add", "remove", "ignore", "kill", "unkill"];
 
 // Agents that can be spoken to: the ones the dispatcher may launch.
 function mentionable(agents) {
