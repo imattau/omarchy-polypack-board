@@ -49,6 +49,7 @@ Item {
     property string skillsError: ""
     readonly property bool onBoard: !showSettings && !showSkills
     property var settings: null
+    property var modelLists: ({})  // agent -> the model names it offers
     property string settingsError: ""
     property var pendingChange: null
     readonly property var agentNames: Logic.mentionable(agents)
@@ -131,6 +132,17 @@ Item {
         actionProc.command = Logic.skillArgv(bin, project, skill, action, target, text);
         actionProc.running = true;
         setMessage("Applying...", false);
+    }
+    property var modelQueue: []  // asked for and not yet answered; the first is being asked
+    function listModels(agent) {
+        if (modelLists[agent] !== undefined || modelQueue.indexOf(agent) >= 0) return;
+        modelQueue = modelQueue.concat([agent]);
+        if (modelQueue.length === 1) askModels();
+    }
+    function askModels() {
+        if (!modelQueue.length) return;
+        modelsProc.command = Logic.argv(bin, project, ["models", modelQueue[0]]);
+        modelsProc.running = true;
     }
     function refreshSettings() {
         if (settingsProc.running) return;
@@ -426,6 +438,19 @@ Item {
         }
         onExited: function (exitCode) {
             root.skillsError = exitCode === 0 ? "" : "Skills need polypack-mcp 0.1.55 or later, running.";
+        }
+    }
+    Process {
+        id: modelsProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.modelQueue.length) return;
+                var lists = Object.assign({}, root.modelLists);
+                lists[root.modelQueue[0]] = Logic.parseJson(text, []);
+                root.modelLists = lists;
+                root.modelQueue = root.modelQueue.slice(1);
+                Qt.callLater(root.askModels);  // once this process has finished exiting
+            }
         }
     }
     Process {

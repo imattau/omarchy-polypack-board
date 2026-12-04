@@ -5,7 +5,7 @@ import test from "node:test";
 // QML's ".pragma library" line is not valid JS; strip it and evaluate the rest.
 const src = readFileSync(new URL("../BoardLogic.js", import.meta.url), "utf8").replace(/^\.pragma library\n/, "");
 const L = new Function(`${src}; return { threadRows, readFrom, richText, entryTitle, sortTasks, rowTitle, subCount, visibleTasks, toggleFold, reveal, relTime, taskTitle, leaseLeft, threadEntry, parseInput, needsConfirm, argv,
-  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle };`)();
+  commandArgv, askProgress, entryKey, confirmPrompt, allowedInArchive, nextSort, activityLine, currentStep, agentOffer, agentSummary, activityText, pasteInput, parseJson, settingArgv, agentArgv, agentState, agentActions, confirmText, step, insertPaste, bytes, diskParts, sizeSummary, contextRows, mergeArgv, listedAgents, nextProject, mentionable, completions, complete, enterCompletes, shownPlan, COMMANDS, editInput, statusRank, skillArgv, skillChangeId, skillConfirmText, skillReports, skillsWaiting, sortSkills, skillSummary, skillWhen, proposalTitle, tuningTitle, modelChoices, modelsNote };`)();
 
 const task = (status, priority, createdAt, extra = {}) => ({ id: `${status}${createdAt}`, createdAt, content: "[task] x",
   metadata: { status, priority, ...extra } });
@@ -340,4 +340,15 @@ test("skills screen: order, summaries and commands", () => {
   for (const action of ["approve", "dismiss", "retire", "global", "fix"]) assert.notEqual(L.skillConfirmText(action, quiet), "");
   assert.equal(L.skillConfirmText("reply", quiet), "");
   assert.deepEqual(L.parseInput("/skills", false, []), { type: "skills" });
+});
+
+test("model and effort: titles and narrowing the model list", () => {
+  assert.equal(L.tuningTitle({ name: "codex", model: "", effort: "high", efforts: ["high"] }), "Codex: default model, high effort");
+  assert.equal(L.tuningTitle({ name: "opencode", model: "a/b", effort: "", efforts: [] }), "Opencode: a/b");
+  const lists = { x: Array.from({ length: 30 }, (_, i) => "m" + i), y: [] };
+  assert.equal(L.modelChoices(lists, "x", "m1", "m1").length, 24);
+  assert.deepEqual(L.modelChoices(lists, "x", "M29", ""), ["m29"]);
+  assert.equal(L.modelsNote(lists, "x", "", ""), "6 more: type to narrow");
+  assert.match(L.modelsNote(lists, "y", "", ""), /type a name/);
+  assert.match(L.modelsNote({}, "y", "", ""), /Asking/);
 });

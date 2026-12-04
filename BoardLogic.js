@@ -517,6 +517,26 @@ function confirmText(key, value, agent) {
     return "";
 }
 
+function tuningTitle(t) {
+    if (!t) return "";
+    var name = t.name.charAt(0).toUpperCase() + t.name.slice(1);
+    return name + ": " + (t.model || "default model")
+        + (t.efforts.length ? ", " + (t.effort || "default") + " effort" : "");
+}
+var MODELS_SHOWN = 24;
+// What is typed narrows the list; the saved name left in the field does not.
+function modelMatches(lists, agent, typed, saved) {
+    var all = (lists && lists[agent]) || [], needle = typed === saved ? "" : String(typed).trim().toLowerCase();
+    return all.filter(function (m) { return m.toLowerCase().indexOf(needle) >= 0; });
+}
+function modelChoices(lists, agent, typed, saved) { return modelMatches(lists, agent, typed, saved).slice(0, MODELS_SHOWN); }
+function modelsNote(lists, agent, typed, saved) {
+    if (!lists || lists[agent] === undefined) return "Asking " + agent + " for its models...";
+    if (!lists[agent].length) return agent + " lists no models: type a name and press Enter.";
+    var more = modelMatches(lists, agent, typed, saved).length - MODELS_SHOWN;
+    return more > 0 ? more + " more: type to narrow" : "";
+}
+
 function bytes(n) {
     var units = ["B", "KB", "MB", "GB", "TB"], i = 0;
     n = Number(n) || 0;

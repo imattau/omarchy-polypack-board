@@ -12,6 +12,7 @@ FocusScope {
     readonly property var semantic: data_ ? data_.semantic : { state: "unknown", detail: "" }
     readonly property bool librarianOn: dispatcher ? dispatcher.librarian_hours > 0 : false
 
+    readonly property var tuning: data_ && data_.tuning ? data_.tuning : []  // absent from an older polypack-mcp
     readonly property var merges: data_ && data_.merges ? data_.merges : []
     function takeFocus() { view.forceActiveFocus(); killButton.forceActiveFocus(); }
     // Absent from an older polypack-mcp, whose limit is always on.
@@ -179,6 +180,19 @@ FocusScope {
                         required property var modelData
                         board: view.board
                         merge: modelData
+                    }
+                }
+                Label {
+                    visible: view.tuning.length > 0
+                    text: "Model and effort for board tasks"; font.bold: true; color: Commons.Color.accent
+                }
+                Repeater {
+                    // By count, so that a refresh does not rebuild a card being typed in.
+                    model: view.tuning.length
+                    delegate: TuningCard {
+                        required property int index
+                        board: view.board
+                        tuning: view.tuning[index] || null
                     }
                 }
                 Label { text: "Agents"; font.bold: true; color: Commons.Color.accent }
